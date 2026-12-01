@@ -163,10 +163,12 @@ def evaluate(oos):
 
 
 def final_models(events, oos):
-    """Models for live use: temperature models on all settled days, blend on all out-of-sample rows."""
+    """Models for live use: temperature models on all settled days, blend and market calibration on all
+    out-of-sample rows."""
     models = fit_models(events)
-    blends = {}
+    blends, cals = {}, {}
     for dec, g in oos.groupby("decision"):
         if len(g) >= MIN_BLEND_ROWS:
             blends[dec] = Blend().fit(g["p_model"].to_numpy(), g)
-    return models, blends
+            cals[dec] = MarketCal().fit(g)
+    return models, blends, cals

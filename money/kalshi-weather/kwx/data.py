@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from . import kalshi, nbs, obs, stations, weather
+from . import fresh, kalshi, nbs, obs, stations, weather
 
 DATA = stations.DATA
 MARKETS = DATA / "markets"
@@ -53,6 +53,23 @@ def done_tickers(path):
 
 
 BATCH = 40  # markets per batched candle request (recent markets only)
+MAX_CANDLES = 9000  # Kalshi rejects a batch over 10,000 candles in total
+
+
+def batches(recent):
+    """Groups of ≤BATCH markets (sorted by end) whose batched request stays under Kalshi's 10,000-candle cap
+    (markets × hours spanned), so a gap in dates can't make one request too big."""
+    out, i = [], 0
+    while i < len(recent):
+        j = i + 1
+        while j < min(i + BATCH, len(recent)):
+            g = recent.iloc[i:j + 1]
+            if (j + 1 - i) * ((g["end"].max() - g["start"].min()) / 3600 + 1) > MAX_CANDLES:
+                break
+            j += 1
+        out.append(recent.iloc[i:j])
+        i = j
+    return out
 
 
 def pull_candles(series_list):
@@ -81,8 +98,7 @@ def pull_candles(series_list):
         def batch(g):
             return kalshi.candles_batch(list(g["ticker"]), int(g["start"].min()), int(g["end"].max()))
 
-        jobs = [(one, r) for r in old.itertuples()] + \
-               [(batch, recent.iloc[i:i + BATCH]) for i in range(0, len(recent), BATCH)]
+        jobs = [(one, r) for r in old.itertuples()] + [(batch, g) for g in batches(recent)]
         with path.open("a") as out, ThreadPoolExecutor(16) as pool:  # ~2s per historical response; kalshi.get still throttles to ~5 req/s overall
             for i, got in enumerate(pool.map(lambda j: j[0](j[1]), jobs)):
                 for t, c in got.items():
@@ -111,6 +127,7 @@ def pull_forecasts(st, markets):
         n = weather.update(icao, station, days)
         if n:
             log(f"  {icao}: {n} new forecast days")
+    fresh.update(by_station, log)
 
 
 def pull_obs(st):

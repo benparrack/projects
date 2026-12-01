@@ -41,10 +41,13 @@ def features(ev, kind, series_levels):
     nb = (ev["nbs"].to_numpy(dtype=float) - ens) if "nbs" in ev else np.full(len(ev), np.nan)
     nb_known = np.isfinite(nb)
     nb = np.where(nb_known, np.clip(nb, -20, 20), 0.0)
-    x_mean = np.column_stack([f - ens[:, None], have, s, c, err, known, nb, nb_known, onehot, onehot * s[:, None],
-                              onehot * c[:, None]])
+    # 1 where the forecasts come from the newest run public at the decision (fresh.py), not a day-old one:
+    # the NWS blend and the recent-error terms carry less new information then.
+    fr = ev["fresh"].fillna(0).to_numpy(dtype=float) if "fresh" in ev else np.zeros(len(ev))
+    x_mean = np.column_stack([f - ens[:, None], have, s, c, err, known, nb, nb_known, fr, nb * fr, err * fr,
+                              onehot, onehot * s[:, None], onehot * c[:, None]])
     # More weather models in the ensemble -> smaller errors (three only start in late 2024 / 2025).
-    x_sd = np.column_stack([np.log(spread + 0.3), np.abs(err), known, np.abs(nb), nb_known, have.sum(axis=1), s, c, onehot])
+    x_sd = np.column_stack([fr, np.log(spread + 0.3), np.abs(err), known, np.abs(nb), nb_known, have.sum(axis=1), s, c, onehot])
     return ens, x_mean, x_sd, have.sum(axis=1)
 
 

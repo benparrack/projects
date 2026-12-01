@@ -1,8 +1,8 @@
 [Unit]
-Description=Kalshi weather paper scan hourly (at :58, closest to the backtest's 08:00 / 18:00 quotes)
+Description=Kalshi weather paper scan hourly (at :02, just after the backtest's 08:00 / 18:00 quotes)
 
 [Timer]
-OnCalendar=*:58
+OnCalendar=*:02
 Persistent=false
 
 [Install]

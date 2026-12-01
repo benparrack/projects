@@ -6,14 +6,16 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from . import dataset, kalshi, nbs, obs, stations, weather
+from . import dataset, fresh, kalshi, maker, nbs, obs, stations, weather
 from .backtest import trades
 from .model import bracket_probs
 
 STATE = stations.DATA / "state.pkl"
 LEDGER = stations.DATA / "paper.csv"
-DAYOF_LAST_HOUR = 9       # tested on the ~08:00 quote; later the market has seen the morning's weather and the model hasn't
-EVENING_FIRST_HOUR = 18   # tested at 18:00; before that its 15-17h observation feature isn't observed yet
+MAKER_LEDGER = stations.DATA / "paper-maker.csv"
+# Only trade in the hour the backtest tested (08:00 / 18:00 local quotes; the timer scans at :02). Later the market
+# has absorbed newer model runs and observations the features don't have; paper trades placed 2-6 h late lost more.
+WINDOW_MINUTES = 30
 KELLY = 0.25
 MAX_BET = 0.10            # never more than this share of the bankroll on one market
 
@@ -31,10 +33,11 @@ def load_state():
 def decision_for(info, kind, d, now):
     """Which tested decision a market for day d matches right now, if any."""
     local = now.astimezone(ZoneInfo(info["tz"]))
-    if d == local.date() and kind == "high" and 7 <= local.hour < DAYOF_LAST_HOUR:
-        return "day-of"
-    if d == local.date() + timedelta(days=1) and EVENING_FIRST_HOUR <= local.hour:
-        return "evening-before"
+    for name, dec in dataset.DECISIONS.items():
+        if kind in dec["kinds"] and d == local.date() + timedelta(days=dec["days_before"]):
+            start = local.replace(hour=dec["hour"], minute=0, second=0, microsecond=0)
+            if start <= local < start + timedelta(minutes=WINDOW_MINUTES):
+                return name
     return None
 
 
@@ -66,7 +69,8 @@ def live_events(quotes):
     out = []
     for s, g in quotes.groupby("series"):
         info = st[s]
-        f = weather.forecast_days(info, {date.fromisoformat(d) for d in g["date"]})
+        days = {date.fromisoformat(d) for d in g["date"]}
+        f = fresh.overlay(weather.forecast_days(info, days), fresh.forecast_rows(info, days))
         if f.empty:
             continue
         cols = dataset.temp_cols(f)
@@ -109,6 +113,61 @@ def picks(state, bankroll, now=None):
     return t[t["contracts"] > 0].sort_values("ev", ascending=False)  # too small an edge to size means no pick
 
 
+def maker_orders(state, now=None):
+    """Resting orders to place now: market-calibrated price, one cent inside spreads of 2c or more."""
+    q = candidates(state, now)
+    if q.empty or not state.get("cals"):
+        return pd.DataFrame()
+    q["p_mcal"] = np.nan
+    for dec, g in q.groupby("decision"):
+        if dec in state["cals"]:
+            q.loc[g.index, "p_mcal"] = state["cals"][dec].predict(g)
+    q = q[np.isfinite(q["p_mcal"])]
+    return maker.orders(q, q["p_mcal"].to_numpy(), 0.0).sort_values("ev", ascending=False)
+
+
+MAKER_COLS = ["logged", "ticker", "series", "date", "decision", "t", "side", "price", "limit_yes", "cost", "p_used",
+              "ev", "contracts", "label", "filled", "result", "pnl"]
+
+
+def log_maker(o):
+    """Record resting orders once per (ticker, decision); fills are checked against the tape at settle time."""
+    old = pd.read_csv(MAKER_LEDGER) if MAKER_LEDGER.exists() else pd.DataFrame(columns=MAKER_COLS)
+    new = o.assign(logged=datetime.now(timezone.utc).isoformat(timespec="minutes"), contracts=maker.CONTRACTS,
+                   filled="", result="", pnl=np.nan)[MAKER_COLS]
+    seen = set(zip(old["ticker"], old["decision"]))
+    new = new[[(a, b) not in seen for a, b in zip(new["ticker"], new["decision"])]]
+    if len(new):
+        pd.concat([old, new], ignore_index=True).to_csv(MAKER_LEDGER, index=False)
+    return len(new)
+
+
+def _result(ticker):
+    m = (kalshi.get(f"/markets/{ticker}") or {}).get("market") or \
+        (kalshi.get(f"/historical/markets/{ticker}") or {}).get("market") or {}
+    return m.get("result") if m.get("result") in ("yes", "no") else None
+
+
+def settle_maker():
+    """Once an order's rest window is over, decide from the trade tape whether it filled; then settle fills."""
+    if not MAKER_LEDGER.exists():
+        return pd.DataFrame()
+    led = pd.read_csv(MAKER_LEDGER, dtype={"filled": str, "result": str})
+    pending = led[(led["filled"].fillna("") == "") & (led["t"] + maker.REST < datetime.now(timezone.utc).timestamp())]
+    if len(pending):
+        f = maker.fills(pending, maker.tape(pending, log=lambda *a: None))
+        known = f["filled"].notna()
+        led.loc[f.index[known], "filled"] = f.loc[known, "filled"].map({True: "yes", False: "no"})
+    for i, r in led[(led["filled"] == "yes") & (led["result"].fillna("") == "")].iterrows():
+        res = _result(r["ticker"])
+        if res:
+            won = (res == "yes") == (r["side"] == "YES")
+            led.loc[i, "result"] = res
+            led.loc[i, "pnl"] = round((float(won) - r["cost"]) * r["contracts"], 4)
+    led.to_csv(MAKER_LEDGER, index=False)
+    return led
+
+
 def log_paper(t):
     """Record picks once per (ticker, decision) so repeated scans don't double count."""
     cols = ["logged", "ticker", "series", "date", "decision", "side", "price", "cost", "p_side", "ev", "contracts",
@@ -130,11 +189,10 @@ def settle():
         return pd.DataFrame()
     led = pd.read_csv(LEDGER, dtype={"result": str})
     for i, r in led[led["result"].isna() | (led["result"] == "")].iterrows():
-        m = (kalshi.get(f"/markets/{r['ticker']}") or {}).get("market") or \
-            (kalshi.get(f"/historical/markets/{r['ticker']}") or {}).get("market") or {}
-        if m.get("result") in ("yes", "no"):
-            won = (m["result"] == "yes") == (r["side"] == "YES")
-            led.loc[i, "result"] = m["result"]
+        res = _result(r["ticker"])
+        if res:
+            won = (res == "yes") == (r["side"] == "YES")
+            led.loc[i, "result"] = res
             led.loc[i, "pnl"] = round((float(won) - r["cost"]) * r["contracts"], 4)
     led.to_csv(LEDGER, index=False)
     return led
@@ -144,6 +202,9 @@ def ledger_summary(led):
     done = led[led["pnl"].notna()] if len(led) else led
     if done.empty:
         return {"n": len(led), "settled": 0}
+    if "filled" in led:  # maker ledger: orders that never filled cost nothing and don't count
+        return {"orders": len(led), "fill_rate": float((led["filled"] == "yes").sum() / max(led["filled"].isin(["yes", "no"]).sum(), 1)),
+                **ledger_summary(led[led["filled"] == "yes"].drop(columns="filled"))}
     cost = float((done["cost"] * done["contracts"]).sum())
     return {"n": len(led), "settled": len(done), "pnl": float(done["pnl"].sum()), "cost": cost,
             "roi": float(done["pnl"].sum() / cost) if cost else float("nan"),

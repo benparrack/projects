@@ -4,7 +4,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from . import data, nbs, obs, stations, weather
+from . import data, fresh, nbs, obs, stations, weather
 
 # When we'd trade, and which forecast lead was fully public by then (see weather.py).
 DECISIONS = {
@@ -101,10 +101,9 @@ def forecasts(st):
     """All cached forecasts, tagged with series, in °F."""
     out = []
     for s, info in st.items():
-        f = weather.load(info["icao"])
+        f = fresh.overlay(weather.load(info["icao"]), fresh.load(info["icao"]))
         if f.empty:
             continue
-        f = f.copy()
         f["series"] = s
         cols = temp_cols(f)
         f[cols] = to_f(f[cols], info["unit"])
