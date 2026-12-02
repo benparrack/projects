@@ -1,0 +1,77 @@
+// Run: node test.js. Checks the data, spaced repetition, answer matching, quizzes, lessons and streaks.
+const assert = require('assert');
+const fs = require('fs');
+global.window = globalThis;
+require('./data.js');
+require('./logic.js');
+const D = FLAGDATA, L = Logic, DAY = L.DAY;
+
+// Data: 197 countries, unique codes, every flag file present, every look-alike code real.
+assert.equal(D.COUNTRIES.length, 197);
+assert.equal(new Set(D.COUNTRIES.map(c => c.code)).size, 197);
+assert.equal(new Set(D.COUNTRIES.map(c => c.name)).size, 197);
+for (const c of D.COUNTRIES) {
+  assert(fs.existsSync(`${__dirname}/flags/${c.code}.svg`), `missing flag ${c.code}`);
+  assert(c.tip && c.capital && D.CONTINENTS.includes(c.continent), c.code);
+}
+for (const g of D.GROUPS) for (const c of g.codes) assert(D.BY_CODE[c], `bad look-alike ${c}`);
+const perContinent = n => D.COUNTRIES.filter(c => c.continent === n).length;
+assert.deepEqual(D.CONTINENTS.map(perContinent), [54, 48, 46, 23, 12, 14]);
+
+// Spaced repetition.
+const t0 = Date.UTC(2026, 0, 1, 12);
+let r = L.record(L.blank(), true, t0);
+assert.equal(r.box, 2); assert.equal(r.due, t0 + DAY); assert.equal(L.level(r).id, 'learning');
+r = L.record(r, true, t0 + 60e3); // cramming: no promotion
+assert.equal(r.box, 2); assert.equal(r.due, t0 + DAY); assert.equal(r.seen, 2);
+r = L.record(r, true, t0 + DAY);
+assert.equal(r.box, 3); assert.equal(L.level(r).id, 'known');
+r = L.record(r, true, t0 + 4 * DAY); r = L.record(r, true, t0 + 11 * DAY);
+assert.equal(r.box, 5); assert.equal(L.level(r).id, 'mastered');
+assert(!L.isDue(r, t0 + 12 * DAY) && L.isDue(r, t0 + 27 * DAY));
+r = L.record(r, false, t0 + 30 * DAY);
+assert.equal(r.box, 1); assert.equal(r.due, t0 + 30 * DAY); assert(L.isDue(r, t0 + 30 * DAY));
+assert.equal(r.hist, '111110');
+assert.equal(L.level(L.blank()).id, 'new'); assert.equal(L.strength(undefined), 0);
+
+const cards = { fr: { ...L.blank(), box: 3, due: t0 - 5, seen: 3, right: 3, hist: '111' }, de: { ...L.blank(), box: 1, due: t0, seen: 2, right: 0, hist: '00' },
+  it: { ...L.blank(), box: 4, due: t0 + DAY, seen: 4, right: 4, hist: '1111' }, zz: { ...L.blank(), box: 1, due: 0, seen: 1 } };
+assert.deepEqual(L.dueCodes(cards, t0), ['de', 'fr']); // lowest box first, unknown codes ignored
+assert.deepEqual(L.weakest(cards, 5), ['de']); // fr and it have no recent misses, zz isn't a country
+
+// Typed answers.
+const ok = (s, c) => assert(L.matches(s, c), `${s} should match ${c}`);
+const no = (s, c) => assert(!L.matches(s, c), `${s} should not match ${c}`);
+ok('France', 'fr'); ok('  france ', 'fr'); ok('Frnace', 'fr'); ok('cote divoire', 'ci'); ok('Ivory Coast', 'ci');
+ok('St. Lucia', 'lc'); ok('saint kitts & nevis', 'kn'); ok('the bahamas', 'bs'); ok('USA', 'us'); ok('Czech Republic', 'cz');
+ok('sao tome and principe', 'st'); ok('Turkiye', 'tr'); ok('DRC', 'cd'); ok('Phillipines', 'ph'); ok('Kyrgystan', 'kg');
+no('Austria', 'au'); no('Australia', 'at'); no('Niger', 'ng'); no('Nigeria', 'ne'); no('Dominica', 'do'); no('Guinea', 'gq');
+no('Congo', 'cd'); no('Slovenia', 'sk'); no('Iran', 'iq'); no('Mali', 'mw'); no('', 'fr'); no('Fr', 'fr');
+
+// Questions: distractors are unique, never the answer, prefer look-alikes.
+for (const c of D.COUNTRIES) {
+  const d = L.distractors(c.code, 3);
+  assert.equal(new Set(d).size, 3); assert(!d.includes(c.code));
+}
+let seeded = 1; const rnd = () => (seeded = (seeded * 16807) % 2147483647) / 2147483647;
+assert(L.distractors('td', 3, rnd).filter(x => ['ro', 'ad', 'md'].includes(x)).length === 2);
+const q = L.buildQuiz(D.COUNTRIES.map(c => c.code), 'mixed', 30, rnd);
+assert.equal(q.length, 30); assert.equal(new Set(q.map(x => x.code)).size, 30);
+for (const k of ['name', 'flag', 'type']) assert.equal(q.filter(x => x.kind === k).length, 10);
+for (const x of q) if (x.kind !== 'type') { assert.equal(x.choices.length, 4); assert(x.choices.includes(x.code)); } else assert.equal(x.choices, null);
+assert.equal(L.buildQuiz(['fr', 'de'], 'name', 20).length, 2);
+
+// Lessons cover every country once, at most 7 each, evenly split.
+const inLessons = L.LESSONS.flatMap(l => l.codes);
+assert.equal(inLessons.length, 197); assert.equal(new Set(inLessons).size, 197);
+assert(L.LESSONS.every(l => l.codes.length >= 1 && l.codes.length <= 7));
+assert.deepEqual(L.LESSONS.filter(l => l.subregion === 'eaf').map(l => l.codes.length), [6, 6, 6]);
+
+// Streaks.
+const now = new Date(2026, 2, 30, 9).getTime(); // the day after the EU clock change
+const act = { [L.dayKey(now)]: 3, [L.dayKey(now - DAY)]: 1, '2026-03-28': 5, '2026-03-26': 1 };
+assert.equal(L.streak(act, now), 3);
+assert.equal(L.streak({ '2026-03-29': 1 }, now), 1); // nothing today yet, yesterday still counts
+assert.equal(L.streak({}, now), 0);
+
+console.log('all tests passed');
