@@ -74,4 +74,51 @@ assert.equal(L.streak(act, now), 3);
 assert.equal(L.streak({ '2026-03-29': 1 }, now), 1); // nothing today yet, yesterday still counts
 assert.equal(L.streak({}, now), 0);
 
+// ---- capitals ----
+const okc = (s, c) => assert(L.capitalMatch.matches(s, c), `${s} should be the capital of ${c}`);
+const noc = (s, c) => assert(!L.capitalMatch.matches(s, c), `${s} should not be the capital of ${c}`);
+okc('Paris', 'fr'); okc('washington dc', 'us'); okc('Washington, D.C.', 'us'); okc('Kiev', 'ua'); okc('Kyiv', 'ua'); okc('chisinau', 'md');
+okc('La Paz', 'bo'); okc('Sucre', 'bo'); okc('Cape Town', 'za'); okc('Pretoria', 'za'); okc('Reykjavik', 'is'); okc('St Johns', 'ag');
+okc('Sanaa', 'ye'); okc('Nuku alofa', 'to'); okc('Kuwait', 'kw'); okc('Bratislava', 'sk'); okc('Ljubljana', 'si'); okc('Ouagadougou', 'bf');
+noc('Kingston', 'vc'); noc('Kingstown', 'jm'); noc('Sydney', 'au'); noc('Vienna', 'au'); noc('Bratislava', 'si'); noc('Niamey', 'ng');
+assert.equal(L.capitalMatch.find('Canberra'), 'au'); assert.equal(L.capitalMatch.find('zzzz'), null);
+for (const g of D.CAP_GROUPS) for (const c of g.codes) assert(D.BY_CODE[c], `bad capital look-alike ${c}`);
+const capNames = D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => L.norm(n)));
+for (const c of D.COUNTRIES) assert(L.capitalMatch.matches(c.capital, c.code), `own capital ${c.capital}`);
+
+// ---- cities ----
+assert(D.CITIES.length >= 180, `${D.CITIES.length} cities`);
+assert.equal(new Set(D.CITIES.map(c => c.id)).size, D.CITIES.length);
+for (const c of D.CITIES) {
+  assert(D.BY_CODE[c.country] && c.note, c.id);
+  assert(!capNames.includes(L.norm(c.name)) || ['la-paz', 'cape-town', 'colombo'].includes(c.id), `${c.name} is a national capital`);
+  const d = L.cityDistractors(c.id, 3);
+  assert.equal(d.length, 3);
+  assert.equal(new Set([c.country, ...d.map(x => D.CITY_BY_ID[x].country)]).size, 4, `${c.id}: options share a country`);
+}
+const cityLessons = L.CITY_LESSONS.flatMap(l => l.codes);
+assert.equal(cityLessons.length, D.CITIES.length); assert.equal(new Set(cityLessons).size, D.CITIES.length);
+const cq = L.buildQuiz(D.CITIES.map(c => c.id), 'mixed', 30, rnd, L.cityDistractors);
+assert(cq.every(x => x.kind === 'type' || x.choices.includes(x.code)));
+
+// ---- saved progress: v1 (flags only) upgrades to v2 without losing anything ----
+const v1 = { v: 1, cards: { fr: { box: 3, due: 5, seen: 4, right: 3, last: 9, hist: '1011' }, xx: { box: 2 } },
+  quizzes: [{ ts: 1, label: 'Europe', kind: 'name', key: 'k', total: 10, correct: 8, ms: 60000, misses: [{ code: 'td', given: 'ro' }, { code: 'xx' }] }],
+  lessons: { neu1: { done: 3, acc: 90 } }, activity: { '2026-12-01': 12, bad: 3 }, notes: { ca: 'maple', xx: 'junk' },
+  settings: { theme: 'light', goal: 50, quiz: { scope: 'world', kind: 'type', length: 20 } } };
+const v2 = L.migrate(JSON.parse(JSON.stringify(v1)));
+assert.equal(v2.v, 2);
+assert.deepEqual(v2.decks.flags.cards, { fr: { box: 3, due: 5, seen: 4, right: 3, last: 9, hist: '1011' } });
+assert.equal(v2.decks.flags.quizzes.length, 1); assert.deepEqual(v2.decks.flags.quizzes[0].misses, [{ code: 'td', said: 'Romania' }]);
+assert.deepEqual(v2.decks.flags.lessons, { neu1: { done: 3, acc: 90 } }); assert.deepEqual(v2.decks.flags.notes, { ca: 'maple' });
+assert.deepEqual(v2.activity, { '2026-12-01': 12 });
+assert.equal(v2.settings.theme, 'light'); assert.equal(v2.settings.goal, 50); assert.equal(v2.settings.deck, 'flags');
+assert.deepEqual(v2.settings.quiz, { flags: { scope: 'world', kind: 'type', length: 20 } });
+for (const k of ['capitals', 'cities']) assert.deepEqual(v2.decks[k], { cards: {}, quizzes: [], lessons: {}, notes: {} });
+assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(v2))), v2, 'v2 loads unchanged');
+v2.decks.cities.cards['new-york'] = { box: 2, due: 1, seen: 1, right: 1, last: 1, hist: '1' }; v2.decks.cities.cards.fr = { box: 2 };
+assert.deepEqual(Object.keys(L.migrate(v2).decks.cities.cards), ['new-york'], 'each deck keeps only its own ids');
+assert.throws(() => L.migrate({ cards: [] })); assert.throws(() => L.migrate('nope'));
+assert.deepEqual(L.migrate({}), L.fresh());
+
 console.log('all tests passed');

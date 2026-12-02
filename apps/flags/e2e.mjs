@@ -10,8 +10,32 @@ const shot = async (n, full = false) => shots && (await p.waitForTimeout(350), p
 const st = () => p.evaluate(() => JSON.parse(JSON.stringify(flagsApp.state())));
 const ses = () => p.evaluate(() => { const s = flagsApp.session(); return s && { i: s.i, done: s.done, q: s.queue[s.i], answered: s.answered, len: s.queue.length }; });
 
-await p.goto(url); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
+const fl = s => s.decks.flags;
+const deckBtn = (id, where = '#deck-switch') => p.click(`${where} [data-act="deck"][data-arg="${id}"]`);
+
+// ---- upgrade: flags-only (v1) progress from before decks existed must survive ----
+await p.goto(url); await p.evaluate(() => {
+  localStorage.clear();
+  localStorage.setItem('flags.v1', JSON.stringify({ cards: { ca: { box: 4, due: Date.now() + 5e8, seen: 6, right: 6, last: Date.now(), hist: '111111' }, zz: { box: 1 } },
+    quizzes: [{ ts: Date.now() - 1e6, label: 'Europe', kind: 'name', key: 'k', total: 10, correct: 9, ms: 60000, misses: [{ code: 'td', given: 'ro' }] }],
+    lessons: { nam1: { done: Date.now(), acc: 90 } }, notes: { ca: 'Maple' }, activity: { '2026-11-30': 12 },
+    settings: { theme: 'light', goal: 50, quiz: { scope: 'continents', continents: ['Europe'], kind: 'type', length: 10 } } }));
+});
+await p.reload(); await p.waitForTimeout(300);
+let s = await st();
+assert.equal(s.v, 2); assert.equal(fl(s).cards.ca.box, 4); assert(!fl(s).cards.zz, 'unknown codes dropped');
+assert.equal(fl(s).quizzes[0].misses[0].said, 'Romania'); assert.equal(fl(s).notes.ca, 'Maple'); assert(fl(s).lessons.nam1);
+assert.equal(s.activity['2026-11-30'], 12); assert.equal(s.settings.goal, 50); assert.equal(s.settings.theme, 'light'); assert.equal(s.settings.quiz.flags.kind, 'type');
+assert(await p.evaluate(() => JSON.parse(localStorage.getItem('flags.v1.backup-before-v2')).cards.ca.box === 4), 'v1 backup kept');
+assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('flags.v1')).v), 2, 'upgraded shape saved');
+assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'light');
+await shot('00-upgraded-home');
+
+await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
 const NAME = await p.evaluate(() => Object.fromEntries(FLAGDATA.COUNTRIES.map(c => [c.code, c.name])));
+const CAP = await p.evaluate(() => Object.fromEntries(FLAGDATA.COUNTRIES.map(c => [c.code, c.capital])));
+const CITYC = await p.evaluate(() => Object.fromEntries(FLAGDATA.CITIES.map(c => [c.id, FLAGDATA.BY_CODE[c.country].name])));
+const truth = async code => ({ flags: NAME, capitals: CAP, cities: CITYC })[(await st()).settings.deck][code];
 await shot('01-home-empty');
 
 // Answer the current question; wrong=true picks/types something else.
@@ -22,7 +46,7 @@ async function answerOne(wrong = false) {
     const target = wrong ? q.choices.find(c => c !== q.code) : q.code;
     await p.click(`[data-act="pick"][data-arg="${target}"]`);
   } else if (q.kind === 'type') {
-    await p.fill('#type-in', wrong ? 'Atlantis' : NAME[q.code].toLowerCase());
+    await p.fill('#type-in', wrong ? 'Atlantis' : (await truth(q.code)).toLowerCase());
     await p.press('#type-in', 'Enter');
   } else { // card
     await p.focus('#type-in'); await p.keyboard.press(' ');
@@ -58,7 +82,7 @@ for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
 await p.waitForSelector('.session');
 await runSession(1, { 0: '04-lesson-name-q', fb0: '05-lesson-miss-feedback' });
 await p.waitForSelector('.results-hero'); await shot('06-lesson-results', true);
-let s = await st();
+s = fl(await st());
 assert(s.lessons.nam1, 'lesson marked done');
 assert.equal(s.notes.ca, 'Maple leaf, obviously');
 for (const c of ['ca', 'us', 'mx']) assert(s.cards[c] && s.cards[c].seen >= 3, c);
@@ -83,20 +107,20 @@ for (let guard = 0, k = 0; guard < 50; guard++, k++) {
   await next();
 }
 await p.waitForSelector('.results-hero'); await shot('10-quiz-results', true);
-s = await st();
+s = fl(await st());
 assert.equal(s.quizzes.length, 1); assert.equal(s.quizzes[0].total, 10); assert.equal(s.quizzes[0].correct, 8);
 assert.equal(s.quizzes[0].misses.length, 2);
 assert(s.quizzes[0].misses.every(m => NAME[m.code]));
 // retry missed
 await p.click('[data-act="retry-miss"]'); await p.waitForSelector('.session');
 await runSession(0); await p.waitForSelector('.results-hero');
-s = await st(); assert.equal(s.quizzes.length, 2); assert.equal(s.quizzes[1].total, 2); assert.equal(s.quizzes[1].correct, 2);
+s = fl(await st()); assert.equal(s.quizzes.length, 2); assert.equal(s.quizzes[1].total, 2); assert.equal(s.quizzes[1].correct, 2);
 
 // ---- review: make everything due ----
-await p.evaluate(() => { const S = flagsApp.state(); for (const r of Object.values(S.cards)) r.due = 0; localStorage.setItem('flags.v1', JSON.stringify(S)); });
+await p.evaluate(() => { const S = flagsApp.state(); for (const r of Object.values(S.decks.flags.cards)) r.due = 0; localStorage.setItem('flags.v1', JSON.stringify(S)); });
 await p.reload(); await p.goto(url + '#/'); await p.waitForTimeout(200);
 await shot('11-home-progress', true);
-const dueCount = Object.keys((await st()).cards).length;
+const dueCount = Object.keys(fl(await st()).cards).length;
 assert.match(await p.textContent('[data-nav="learn"]'), new RegExp(String(dueCount)));
 await p.goto(url + '#/review'); await p.waitForSelector('.session');
 await shot('12-review-card');
@@ -104,7 +128,7 @@ await p.focus('#type-in'); await p.keyboard.press(' '); await p.waitForSelector(
 await p.keyboard.press('1');
 await runSession(0);
 await p.waitForSelector('.results-hero');
-s = await st();
+s = fl(await st());
 assert.equal(Object.values(s.cards).filter(r => r.due <= Date.now()).length, 0, 'nothing due after review');
 
 // ---- look-alikes drill ----
@@ -128,7 +152,7 @@ assert.notEqual(await p.textContent('.sheet h1'), t1);
 await p.keyboard.press('Escape'); assert(await p.locator('#modal').isHidden());
 
 // ---- progress + chart with some history ----
-await p.evaluate(() => { const S = flagsApp.state(); for (let i = 0; i < 12; i++) S.quizzes.push({ ts: Date.now() - (12 - i) * 86400000, label: 'Whole world', kind: 'name', key: 'x', total: 20, correct: 8 + i, ms: 90000, misses: [{ code: 'td', given: 'ro' }] });
+await p.evaluate(() => { const S = flagsApp.state(); for (let i = 0; i < 12; i++) S.decks.flags.quizzes.push({ ts: Date.now() - (12 - i) * 86400000, label: 'Whole world', kind: 'name', key: 'x', total: 20, correct: 8 + i, ms: 90000, misses: [{ code: 'td', said: 'Romania' }] });
   for (let i = 1; i < 60; i += 2) S.activity[Logic.dayKey(Date.now() - i * 86400000)] = (i * 7) % 45 + 1; localStorage.setItem('flags.v1', JSON.stringify(S)); });
 await p.reload(); await p.goto(url + '#/progress'); await p.waitForTimeout(300);
 await p.hover('.chart .col:nth-of-type(5) .hit'); await p.waitForTimeout(100);
@@ -141,21 +165,96 @@ assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'li
 await p.goto(url + '#/'); await p.waitForTimeout(200); await shot('19-home-light', true);
 await p.goto(url + '#/quiz'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session'); await shot('20-quiz-light');
 await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
-const before = await st();
+const before = fl(await st());
 await p.goto(url + '#/settings');
 const dl = p.waitForEvent('download'); await p.click('[data-act="export"]'); const file = await (await dl).path();
-await p.click('[data-act="reset"]'); assert.equal(Object.keys((await st()).cards).length, Object.keys(before.cards).length, 'one click does not reset');
+await p.click('[data-act="reset"]'); assert.equal(Object.keys(fl(await st()).cards).length, Object.keys(before.cards).length, 'one click does not reset');
 await p.click('[data-act="reset"]'); await p.waitForTimeout(100);
-assert.equal(Object.keys((await st()).cards).length, 0);
+assert.equal(Object.keys(fl(await st()).cards).length, 0);
 await p.goto(url + '#/settings'); await p.setInputFiles('#imp', file); await p.waitForTimeout(300);
-s = await st(); assert.equal(Object.keys(s.cards).length, Object.keys(before.cards).length); assert.equal(s.quizzes.length, before.quizzes.length);
+s = fl(await st()); assert.equal(Object.keys(s.cards).length, Object.keys(before.cards).length); assert.equal(s.quizzes.length, before.quizzes.length);
 await p.setInputFiles('#imp', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"cards": []}') }); await p.waitForTimeout(200);
-assert.equal(Object.keys((await st()).cards).length, Object.keys(before.cards).length, 'bad import changes nothing');
+assert.equal(Object.keys(fl(await st()).cards).length, Object.keys(before.cards).length, 'bad import changes nothing');
+
+// ---- capitals ----
+const flagsBefore = JSON.stringify(fl(await st()));
+await p.goto(url + '#/learn'); await deckBtn('capitals'); await p.waitForTimeout(200);
+assert.match(await p.textContent('h1'), /capitals/i); await shot('30-cap-learn', true);
+await p.goto(url + '#/lesson/nam1'); await p.waitForTimeout(200);
+assert.match(await p.textContent('.study-card h1'), /Ottawa/); await shot('31-cap-study');
+for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
+await p.waitForSelector('.session');
+await runSession(2, { 0: '32-cap-name-q', fb0: '33-cap-miss', 3: '34-cap-flag-q', 6: '35-cap-type-q' });
+await p.waitForSelector('.results-hero'); await shot('36-cap-results', true);
+s = await st();
+assert(s.decks.capitals.lessons.nam1); assert(s.decks.capitals.cards.ca.seen >= 3);
+assert.equal(JSON.stringify(fl(s)), flagsBefore, 'capitals answers leave flags progress alone');
+await p.goto(url + '#/quiz'); await p.click('[data-act="q-scope"][data-arg="continents"]'); await p.click('[data-act="q-cont"][data-arg="Europe"]');
+await p.click('[data-act="q-kind"][data-arg="type"]'); await p.click('[data-act="q-len"][data-arg="10"]'); await shot('37-cap-setup');
+await p.click('[data-act="q-start"]'); await p.waitForSelector('.session');
+await runSession(1, { fb0: '38-cap-type-wrong' }); await p.waitForSelector('.results-hero'); await shot('39-cap-quiz-results', true);
+s = (await st()).decks.capitals; assert.equal(s.quizzes.length, 1); assert.equal(s.quizzes[0].correct, 9); assert.equal(s.quizzes[0].misses[0].said, 'Atlantis');
+assert.equal((await st()).settings.quiz.flags.kind, 'mixed', 'flags quiz settings untouched');
+// typed typo + alias
+await p.evaluate(() => { const st = flagsApp.state(); st.settings.quiz.capitals = { scope: 'countries', custom: ['ua', 'us'], kind: 'type', length: 'all' }; });
+await p.goto(url + '#/quiz'); await p.click('[data-act="q-start"]'); await p.waitForSelector('#type-in');
+for (let k = 0; k < 2; k++) { const q = (await ses()).q; await p.fill('#type-in', q.code === 'ua' ? 'Kiev' : 'washingtn dc'); await p.press('#type-in', 'Enter'); await p.waitForSelector('.feedback.good'); await next(); }
+await p.waitForSelector('.results-hero');
+await p.goto(url + '#/group/c0'); await p.waitForTimeout(200); await shot('40-cap-group');
+await p.goto(url + '#/browse/country'); await p.fill('#b-q', 'canberra'); await p.waitForTimeout(100);
+assert.equal(await p.locator('#b-list tr.click').count(), 1); await shot('41-cap-browse-search');
+await p.fill('#b-q', ''); await p.click('[data-act="b-mode"][data-arg="area"]'); await p.check('#b-hide'); await p.waitForTimeout(100); await shot('42-cap-browse-hidden');
+await p.uncheck('#b-hide');
+await p.goto(url + '#/progress'); await p.waitForTimeout(200); await shot('43-cap-progress', true);
+
+// ---- cities ----
+await deckBtn('cities'); await p.waitForTimeout(200);
+assert.match(await p.textContent('.page-head h1'), /cities/i);
+await p.goto(url + '#/'); await p.waitForTimeout(150); await shot('50-city-home', true);
+await p.goto(url + '#/learn'); await p.waitForTimeout(150); await shot('51-city-learn', true);
+assert.equal(await p.locator('#lookalikes').count(), 0, 'no look-alike sets for cities');
+await p.goto(url + '#/lesson/naf1'); await p.waitForTimeout(200);
+assert.match(await p.textContent('.study-card h1'), /Alexandria/); await shot('52-city-study');
+await p.click('[data-act="lesson-practice"]'); await p.waitForSelector('.session');
+const firstQ = (await ses()).q;
+const ctry = await p.evaluate(ids => ids.map(id => FLAGDATA.CITY_BY_ID[id].country), firstQ.choices);
+assert.equal(new Set(ctry).size, 4, 'city choices come from 4 different countries');
+await runSession(1, { 0: '53-city-name-q', fb0: '54-city-miss', 5: '55-city-flag-q', 10: '56-city-type-q' });
+await p.waitForSelector('.results-hero'); await shot('57-city-results', true);
+s = await st(); assert(s.decks.cities.lessons.naf1); assert(s.decks.cities.cards.alexandria.seen >= 3);
+await p.click('[data-act="quiz-lesson"]'); await p.waitForSelector('.session'); await runSession(0); await p.waitForSelector('.results-hero');
+await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="mixed"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session');
+await runSession(2); await p.waitForSelector('.results-hero'); await shot('58-city-quiz-results', true);
+await p.click('[data-act="retry-miss"]'); await p.waitForSelector('.session'); await runSession(0); await p.waitForSelector('.results-hero');
+s = (await st()).decks.cities; assert.equal(s.quizzes.length, 3); assert.equal(s.quizzes[2].total, 2); assert.equal(s.quizzes[2].correct, 2);
+await p.goto(url + '#/quiz'); await p.click('[data-act="q-scope"][data-arg="countries"]'); await p.fill('#pick-q', 'japan'); await p.click('[data-act="pick-all"]');
+assert.match(await p.textContent('.summary-card'), /Japan/); await shot('59-city-pick');
+for (const mode of ['area', 'country', 'all']) { await p.goto(url + `#/browse/${mode}`); await p.waitForTimeout(250); await shot(`60-city-browse-${mode}`); }
+await p.check('#b-hide'); await p.waitForTimeout(100); await shot('61-city-browse-hidden');
+await p.uncheck('#b-hide'); await p.click('[data-act="b-mode"][data-arg="area"]');
+await p.locator('.tile').first().click(); await p.waitForSelector('.sheet'); await shot('62-city-detail'); await p.keyboard.press('Escape');
+await p.goto(url + '#/progress'); await p.waitForTimeout(250); await shot('63-city-progress', true);
+// switching decks mid-session leaves the session and keeps answers
+await p.goto(url + '#/quiz'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session'); await answerOne(false);
+await deckBtn('flags'); await p.waitForTimeout(200);
+assert.equal(await p.evaluate(() => location.hash), '#/');
+assert.equal((await st()).settings.deck, 'flags');
+assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched after capitals and cities');
+
 
 // ---- phone size ----
 await p.setViewportSize({ width: 390, height: 844 });
-await p.click('[data-act="theme"][data-arg="dark"]');
+await p.goto(url + '#/settings'); await p.click('[data-act="theme"][data-arg="dark"]');
 await p.goto(url + '#/'); await p.waitForTimeout(200); await shot('21-phone-home');
+assert(await p.locator('#deckbar').isVisible(), 'deck bar on phones');
+await deckBtn('capitals', '#deckbar'); await p.waitForTimeout(150);
+await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="name"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session');
+assert(await p.locator('#deckbar').isHidden(), 'deck bar hidden during a quiz'); await shot('24-phone-cap-quiz'); await answerOne(true); await shot('24b-phone-cap-wrong');
+await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+await deckBtn('cities', '#deckbar'); await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="flag"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session');
+await shot('25-phone-city-quiz'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+await p.goto(url + '#/browse/country'); await p.waitForTimeout(200); await shot('26-phone-city-browse');
+await deckBtn('flags', '#deckbar');
 await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="flag"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.flags-grid');
 await shot('22-phone-quiz'); await answerOne(true); await shot('22b-phone-quiz-wrong');
 await p.goto(url + '#/browse/area'); await p.waitForTimeout(200); await shot('23-phone-browse');

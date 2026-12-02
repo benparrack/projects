@@ -11,7 +11,7 @@ This directory is mainly just me playing around with Claude Code and testing its
 | [claude_usage_analyst](apps/claude_usage_analyst) | Local dashboard for my own Claude Code usage and cost |
 | [crux](apps/crux) | Climbing logbook PWA: sessions, projects, grade stats |
 | [daily_learning](apps/daily_learning) | Daily learning page |
-| [flags](apps/flags) | Learn all 197 world flags: lessons, spaced review, look-alike drills, quizzes, progress |
+| [flags](apps/flags) | Learn all 197 world flags, capitals and 191 major cities: lessons, spaced review, look-alike drills, quizzes, progress |
 | [fieldguide](apps/fieldguide) | Turns a code folder into a readable course, served as a book |
 | [freelance](apps/freelance) | Freelance gig notes |
 | [grocery_deals](apps/grocery_deals) | Weekly Swedish grocery offers matched against my shopping list |

@@ -1,7 +1,18 @@
 # Flags
 
-Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), quiz yourself, and track
-what you know over time. Static files, no build, works offline.
+Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), their capitals, and
+191 well-known cities that aren't capitals. Quiz yourself and track what you know over time. Static files, no build,
+works offline.
+
+Three modes, switched at the top of the sidebar (or the bar at the top on a phone). Every screen below works the same in
+each, and each mode keeps its own progress, lessons, notes and quiz history:
+
+- **Flags**: name the flag, find the flag among 4, or type the country.
+- **Capitals**: see a country (with its flag) and pick or type its capital, or see a capital and pick its country. Tips
+  for the classic traps (Canberra not Sydney, Ottawa not Toronto, La Paz and Sucre), 32 sets of capitals people mix up,
+  and a "Not the biggest city" drill.
+- **Cities**: see a city and pick or type its country, or see a country and pick which city is in it. Each city has a
+  one-line "known for" note, and wrong options always come from different countries.
 
 - **Home**: mastered count, reviews due, day streak, today vs your daily goal, next lesson, quick quiz, progress per
   continent, recent quizzes, flags that need work.
@@ -22,10 +33,12 @@ what you know over time. Static files, no build, works offline.
   (tip, capital, your answer history, next review, look-alikes, notes); arrow keys step through.
 - **Progress**: every flag coloured by level (New, Learning, Known, Mastered), mastery per region, a 20-week activity
   heatmap, the quiz score trend, and the full quiz history.
-- **Settings**: dark or light, daily goal, export/import a JSON backup, reset (two clicks; a copy is kept in storage).
+- **Settings**: dark or light, daily goal (shared by all modes), export/import a JSON backup of everything, reset (two
+  clicks; a copy is kept in storage).
 
 Typed answers forgive small typos, swapped letters, accents, "St." for "Saint", and common aliases (Ivory Coast, Czech
 Republic, USA, Burma...), but never accept another country's name ("Austria" is wrong for Australia, "Niger" for Nigeria).
+Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La Paz, Pretoria or Cape Town).
 
 ## Run
 
@@ -33,22 +46,27 @@ Republic, USA, Burma...), but never accept another country's name ("Austria" is 
   `python3 -m http.server 5187` here if needed and opens a Chrome app window with its own profile.
 - Progress lives in that Chrome profile's localStorage for http://127.0.0.1:5187, so always open it the same way
   (or move it with Settings > Export / Import).
+- Code changes never touch saved progress. When the saved format changes, `logic.js` `migrate()` upgrades it on load (the
+  flags-only format from before modes existed is copied to `flags.v1.backup-before-v2` first), and `test.js` checks that
+  nothing is lost.
 
 ## Test
 
-- `node test.js`: data (197 countries, every flag file, look-alike codes), spaced repetition, typed-answer matching,
-  quiz building, lessons, streaks.
-- `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through a lesson, a quiz with
-  misses and a retry, a review, a look-alike drill, Browse, Progress, export/reset/import and phone size. It imports
+- `node test.js`: data (197 countries, every flag file, look-alike codes, cities), spaced repetition, typed-answer
+  matching for countries and capitals, quiz building, lessons, streaks, and upgrading old saved progress.
+- `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through upgrading flags-only
+  progress, then in each mode a lesson, quizzes with misses and a retry, reviews, drills, Browse and Progress, plus
+  export/reset/import, switching modes mid-quiz, and phone size. It imports
   playwright-core from the npx cache (see the path at the top); if that cache updates, point it at a copy whose
   `browsers.json` Firefox revision is in `~/.cache/ms-playwright/`.
 
 ## Files
 
-- `data.js`: countries (code, name, region, capital, tip, aliases) and the look-alike sets.
+- `data.js`: countries (code, name, region, capital, tips, aliases), flag and capital look-alike sets, and cities.
 - `logic.js`: pure logic (scheduling, matching, distractors, lessons, streaks), shared by the app and `test.js`.
-- `app.js`: the UI. Hash routes, one saved state object (`flags.v1` in localStorage), one question engine for quizzes,
-  lessons, reviews and drills.
+- `app.js`: the UI. Hash routes, one saved state object (`flags.v1` in localStorage, holding `decks.flags`,
+  `decks.capitals`, `decks.cities`), one question engine for quizzes, lessons, reviews and drills. `DECKS` says how each
+  mode shows and asks its items.
 - `flags/*.svg`: flag images from [flagcdn.com](https://flagcdn.com) (public domain, from Wikimedia Commons), in their
   real proportions. `ratios.js` holds each one's width/height so layouts don't jump; if a flag file changes, regenerate it:
 

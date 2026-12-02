@@ -1,55 +1,42 @@
 // UI: hash-routed views over one saved state object. Logic lives in logic.js, data in data.js.
+// Three decks (flags, capitals, cities) share every screen; each deck says how its items look and are asked.
 (function () {
   const D = window.FLAGDATA, L = window.Logic, RATIO = window.FLAG_RATIO;
-  const ALL = D.COUNTRIES.map(c => c.code);
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const view = $('#view');
   const C = code => D.BY_CODE[code];
+  const CITY = id => D.CITY_BY_ID[id];
   const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
   const actions = {}; // data-act name -> handler(arg, element); views add their own
 
   // ---------- saved state ----------
-  const KEY = 'flags.v1';
-  const fresh = () => ({ v: 1, cards: {}, quizzes: [], lessons: {}, activity: {}, notes: {}, settings: { theme: 'dark', goal: 30, quiz: null } });
-  const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
-  function shape(s) {
-    const f = fresh();
-    if (!isObj(s)) throw new Error('not a progress file');
-    for (const k of ['cards', 'lessons', 'activity', 'notes']) if (s[k] !== undefined && !isObj(s[k])) throw new Error(`bad ${k}`);
-    if (s.quizzes !== undefined && !Array.isArray(s.quizzes)) throw new Error('bad quizzes');
-    const num = x => Number.isFinite(+x) ? +x : 0;
-    const cards = {};
-    for (const [code, r] of Object.entries(s.cards || {})) if (D.BY_CODE[code] && isObj(r))
-      cards[code] = { box: Math.max(0, Math.min(L.INTERVALS.length - 1, Math.round(num(r.box)))), due: num(r.due), seen: num(r.seen), right: num(r.right), last: num(r.last), hist: String(r.hist || '').replace(/[^01]/g, '').slice(-20) };
-    const quizzes = (s.quizzes || []).filter(q => isObj(q) && ['name', 'flag', 'type', 'mixed'].includes(q.kind) && num(q.total) > 0)
-      .map(q => ({ ts: num(q.ts), label: String(q.label || 'Quiz'), kind: q.kind, key: String(q.key || ''), total: num(q.total), correct: num(q.correct), ms: num(q.ms),
-        misses: (Array.isArray(q.misses) ? q.misses : []).filter(m => isObj(m) && D.BY_CODE[m.code]).map(m => ({ code: m.code, given: D.BY_CODE[m.given] ? m.given : null })) }));
-    const notes = Object.fromEntries(Object.entries(s.notes || {}).filter(([c, t]) => D.BY_CODE[c] && typeof t === 'string'));
-    const activity = Object.fromEntries(Object.entries(s.activity || {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)]));
-    const lessons = Object.fromEntries(Object.entries(s.lessons || {}).filter(([, v]) => isObj(v)));
-    const settings = { ...f.settings, ...(isObj(s.settings) ? s.settings : {}) };
-    if (!['dark', 'light'].includes(settings.theme)) settings.theme = 'dark';
-    if (!(num(settings.goal) > 0)) settings.goal = f.settings.goal;
-    if (!isObj(settings.quiz)) settings.quiz = null;
-    return { v: 1, cards, quizzes, lessons, activity, notes, settings };
-  }
+  const KEY = 'flags.v1'; // the key predates decks; the stored object carries its own version (v: 2)
   function load() {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return fresh();
-    try { return shape(JSON.parse(raw)); } catch (e) {
+    if (!raw) return L.fresh();
+    try {
+      const parsed = JSON.parse(raw);
+      const s = L.migrate(parsed);
+      // Keep an untouched copy of flags-only progress the first time it is upgraded.
+      if (parsed.v !== 2 && !localStorage.getItem(`${KEY}.backup-before-v2`)) localStorage.setItem(`${KEY}.backup-before-v2`, raw);
+      return s;
+    } catch (e) {
       localStorage.setItem(`${KEY}.broken-${Date.now()}`, raw); // never silently drop unreadable progress
       setTimeout(() => toast('Saved progress was unreadable; a copy was kept and a fresh start made.'), 500);
-      return fresh();
+      return L.fresh();
     }
   }
   let S = load();
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save progress: ' + e.message); }
   }
-  function answer(code, ok) {
+  save(); // writes the upgraded shape once, so other windows read the same thing
+  const deck = () => DECKS[S.settings.deck];
+  const DS = () => S.decks[S.settings.deck];
+  function answer(id, ok) {
     const now = Date.now();
-    S.cards[code] = L.record(S.cards[code], ok, now);
+    DS().cards[id] = L.record(DS().cards[id], ok, now);
     const k = L.dayKey(now);
     S.activity[k] = (S.activity[k] || 0) + 1;
     save();
@@ -65,23 +52,24 @@
     if (fh > h) { fh = h; fw = h * r; }
     return `<img class="flag ${cls}" src="flags/${code}.svg" width="${Math.round(fw)}" height="${Math.round(fh)}" alt="${esc(alt)}" draggable="false" decoding="async">`;
   }
-  const levelOf = code => L.level(S.cards[code]);
-  function counts(codes) {
+  const mini = code => flag(code, 30, 20);
+  const levelOf = id => L.level(DS().cards[id]);
+  function counts(ids) {
     const n = { new: 0, learning: 0, known: 0, mastered: 0 };
-    for (const c of codes) n[levelOf(c).id]++;
+    for (const c of ids) n[levelOf(c).id]++;
     return n;
   }
-  function mbar(codes, h) {
-    const n = counts(codes);
+  function mbar(ids, h) {
+    const n = counts(ids);
     const segs = L.LEVELS.slice().reverse().filter(l => n[l.id])
-      .map(l => `<i class="m-${l.id}" style="flex:${n[l.id]}" data-tip="${l.name}: ${n[l.id]} of ${codes.length}"></i>`).join('');
+      .map(l => `<i class="m-${l.id}" style="flex:${n[l.id]}" data-tip="${l.name}: ${n[l.id]} of ${ids.length}"></i>`).join('');
     return `<div class="mbar" ${h ? `style="height:${h}px"` : ''}>${segs}</div>`;
   }
-  const legend = codes => {
-    const n = codes ? counts(codes) : null;
+  const legend = ids => {
+    const n = ids ? counts(ids) : null;
     return `<div class="legend">${L.LEVELS.slice().reverse().map(l => `<span><i class="m-${l.id}"></i>${l.name}${n ? ` <b class="num">${n[l.id]}</b>` : ''}</span>`).join('')}</div>`;
   };
-  const levelPill = code => { const l = levelOf(code); return `<span class="level-pill"><i class="m-${l.id}"></i>${l.name}</span>`; };
+  const levelPill = id => { const l = levelOf(id); return `<span class="level-pill"><i class="m-${l.id}"></i>${l.name}</span>`; };
   function ago(t) {
     if (!t) return 'never';
     const m = (Date.now() - t) / 6e4;
@@ -97,10 +85,10 @@
     if (m < 60) return `in ${Math.ceil(m)} min`;
     if (m < 1200) return `in ${Math.round(m / 60)} h`;
     const d = Math.round(m / 1440);
-    return d === 1 ? 'tomorrow' : `in ${d} days`;
+    return d <= 1 ? 'tomorrow' : `in ${d} days`;
   }
   const dur = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
   let toastTimer;
   function toast(msg) {
     const t = $('#toast');
@@ -110,12 +98,8 @@
   const check = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const cross = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   const searchIcon = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
-  const KIND = {
-    name: ['Name the flag', 'See a flag, pick the country'],
-    flag: ['Find the flag', 'See a country, pick its flag'],
-    type: ['Type it', 'See a flag, type the country'],
-    mixed: ['Mixed', 'All three, shuffled'],
-  };
+  const MIXED = ['Mixed', 'All three, shuffled'];
+  const kindName = (d, k) => (d.kinds[k] || MIXED)[0];
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
   // Two-click confirm for destructive buttons, no browser dialogs.
   function armed(btn, label) {
@@ -124,10 +108,133 @@
     setTimeout(() => { if (btn.isConnected) { btn.textContent = btn.dataset.label; delete btn.dataset.armed; } }, 4000);
     return false;
   }
+  const otherCities = (code, except) => (D.CITIES_OF[code] || []).filter(id => id !== except).map(id => CITY(id).name);
+
+  // ---------- decks ----------
+  // Every item belongs to a country (flags and capitals: the country itself; cities: where it is), which gives
+  // it a region for lessons, browsing and quiz scopes. Kind ids are shared: 'name' = recognise (pick the answer),
+  // 'flag' = reverse (pick the item), 'type' = type the answer. 'card' = type it or reveal and self-grade.
+  const COUNTRY_CODES = D.COUNTRIES.map(c => c.code);
+  const countryMatchFind = t => L.countryMatch.find(t);
+  const countryChip = code => `${mini(code)}<span>${esc(C(code).name)}</span>`;
+  const DECKS = {
+    flags: {
+      id: 'flags', name: 'Flags', one: 'flag', many: 'flags', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      lessons: L.LESSONS, groups: D.GROUPS, looks: D.LOOKS, distract: (c, n, r) => L.distractors(c, n, r, D.LOOKS),
+      kinds: { name: ['Name the flag', 'See a flag, pick the country'], flag: ['Find the flag', 'See a country, pick its flag'], type: ['Type it', 'See a flag, type the country'] },
+      ask: { name: "Which country's flag is this?", type: 'Type the country', card: 'Which country is this? Type it, or reveal and grade yourself' },
+      stage: id => flag(id, 440, 260, 'lg', 'Flag to identify'),
+      reverse: id => `<div class="ask">Which is the flag of</div><div class="country">${esc(C(id).name)}</div>`,
+      flagGrid: true,
+      option: (id, kind) => kind === 'flag' ? flag(id, 240, 120, '', 'Flag option') : esc(C(id).name),
+      said: id => C(id).name,
+      match: (t, id) => L.countryMatch.matches(t, id), find: countryMatchFind, otherChip: countryChip,
+      result: id => `<b>${esc(C(id).name)}</b> <span class="faint small">${esc(C(id).capital)}</span>`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(C(id).name)}</div><div class="faint small">${esc(C(id).capital)} · ${esc(C(id).subregionName)}</div>`,
+      chip: id => `${flag(id, 54, 34)}<span>${esc(C(id).name)}</span>`,
+      title: id => C(id).name, subtitle: id => `Capital ${C(id).capital} · ${C(id).subregionName}`, tip: id => C(id).tip,
+      hero: (id, w, h) => flag(id, w, h, 'lg', `Flag of ${C(id).name}`),
+      extra: id => otherCities(id).length ? `Major cities: ${otherCities(id).join(', ')}` : '',
+      facts: id => [['Capital', C(id).capital], ['Region', C(id).subregionName]],
+      tile: (id, hidden) => `<span class="fbox" style="height:72px">${flag(id, 116, 72, '', hidden ? 'Hidden flag' : `Flag of ${C(id).name}`)}</span>
+        <span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(C(id).name)}</span>`,
+      peek: id => flag(id, 40, 26), mini: id => flag(id, 34, 22), wall: id => flag(id, 46, 30),
+      look: id => `${flag(id, 72, 44)}<span>${esc(C(id).name)}</span>`,
+      compare: id => `<span class="fbox" style="height:140px">${flag(id, 220, 140, 'lg', `Flag of ${C(id).name}`)}</span><h3>${esc(C(id).name)}</h3><span class="small muted">${esc(C(id).tip)}</span>`,
+      search: id => [C(id).name, C(id).capital, ...C(id).aliases],
+      sortKey: id => C(id).name,
+      table: { cols: ['Flag', 'Country', 'Capital', 'Region'], group: id => C(id).name[0],
+        cells: (id, hidden) => [flag(id, 60, 36), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(C(id).name)}</b>`,
+          `<span class="muted">${hidden ? '' : esc(C(id).capital)}</span>`, `<span class="muted small">${esc(C(id).subregionName)}</span>`] },
+    },
+    capitals: {
+      id: 'capitals', name: 'Capitals', one: 'capital', many: 'capitals', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      lessons: L.LESSONS, groups: D.CAP_GROUPS, looks: D.CAP_LOOKS, distract: (c, n, r) => L.distractors(c, n, r, D.CAP_LOOKS),
+      kinds: { name: ['Name the capital', 'See a country, pick its capital'], flag: ['Find the country', 'See a capital, pick its country'], type: ['Type it', 'See a country, type its capital'] },
+      ask: { name: 'What is the capital of', type: 'Type the capital of', card: 'What is the capital of' },
+      stage: id => `<div class="stage-col">${flag(id, 220, 120, 'lg', '')}<div class="country">${esc(C(id).name)}</div></div>`,
+      reverse: id => `<div class="ask">Which country has the capital</div><div class="country">${esc(C(id).capital)}</div>`,
+      option: (id, kind) => kind === 'flag' ? `${mini(id)}<span>${esc(C(id).name)}</span>` : esc(C(id).capital),
+      said: (id, kind) => kind === 'flag' ? C(id).name : C(id).capital,
+      match: (t, id) => L.capitalMatch.matches(t, id), find: t => L.capitalMatch.find(t), otherChip: id => `${mini(id)}<span>${esc(C(id).capital)} is the capital of ${esc(C(id).name)}</span>`,
+      result: id => `<b>${esc(C(id).capital)}</b> is the capital of ${esc(C(id).name)}`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(C(id).capital)}</div><div class="faint small">Capital of ${esc(C(id).name)}</div>`,
+      chip: id => `${mini(id)}<span>${esc(C(id).capital)}, ${esc(C(id).name)}</span>`,
+      title: id => C(id).capital, subtitle: id => `Capital of ${C(id).name} · ${C(id).subregionName}`, tip: id => C(id).capitalTip,
+      hero: (id, w, h) => flag(id, Math.min(w, 300), Math.min(h, 170), 'lg', `Flag of ${C(id).name}`),
+      extra: id => otherCities(id).length ? `Other cities: ${otherCities(id).join(', ')}` : '',
+      facts: id => [['Country', C(id).name], ['Region', C(id).subregionName]],
+      tile: (id, hidden) => `<span class="fbox" style="height:44px">${flag(id, 66, 44)}</span><span class="small muted">${esc(C(id).name)}</span>
+        <span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(C(id).capital)}</span>`,
+      peek: id => flag(id, 40, 26), mini: id => flag(id, 34, 22), wall: id => flag(id, 46, 30),
+      look: id => `${flag(id, 72, 44)}<span>${esc(C(id).capital)}</span><span class="faint">${esc(C(id).name)}</span>`,
+      compare: id => `<span class="fbox" style="height:90px">${flag(id, 140, 90, 'lg', '')}</span><span class="small muted">${esc(C(id).name)}</span><h3 style="font-size:20px">${esc(C(id).capital)}</h3>`,
+      search: id => [C(id).name, C(id).capital, ...C(id).aliases, ...C(id).capitalAliases],
+      sortKey: id => C(id).name,
+      table: { cols: ['Flag', 'Country', 'Capital', 'Region'], group: id => C(id).name[0],
+        cells: (id, hidden) => [flag(id, 60, 36), `<b>${esc(C(id).name)}</b>`, hidden ? '<span class="faint">Hidden, click to reveal</span>' : `<b>${esc(C(id).capital)}</b>`,
+          `<span class="muted small">${esc(C(id).subregionName)}</span>`] },
+    },
+    cities: {
+      id: 'cities', name: 'Cities', one: 'city', many: 'cities', items: D.CITIES.map(c => c.id), valid: D.CITY_BY_ID, country: id => CITY(id).country,
+      lessons: L.CITY_LESSONS, groups: [], looks: {}, distract: L.cityDistractors, textStage: true,
+      kinds: { name: ['Name the country', 'See a city, pick its country'], flag: ['Find the city', 'See a country, pick a city in it'], type: ['Type it', 'See a city, type its country'] },
+      ask: { name: 'Which country is this city in?', type: 'Which country is this city in?', card: 'Which country is this city in?' },
+      stage: id => `<div class="country">${esc(CITY(id).name)}</div>`,
+      reverse: id => `<div class="ask">Which of these cities is in</div><div class="stage-col">${flag(CITY(id).country, 90, 54, 'lg', '')}<div class="country">${esc(C(CITY(id).country).name)}</div></div>`,
+      option: (id, kind) => kind === 'flag' ? esc(CITY(id).name) : `${mini(CITY(id).country)}<span>${esc(C(CITY(id).country).name)}</span>`,
+      said: (id, kind) => kind === 'flag' ? CITY(id).name : C(CITY(id).country).name,
+      match: (t, id) => L.countryMatch.matches(t, CITY(id).country), find: countryMatchFind, otherChip: countryChip,
+      result: id => `<b>${esc(CITY(id).name)}</b> is in ${esc(C(CITY(id).country).name)}`,
+      reveal: id => `<div class="row" style="justify-content:center">${flag(CITY(id).country, 48, 30)}<span style="font-size:24px;font-weight:750">${esc(C(CITY(id).country).name)}</span></div><div class="faint small">${esc(CITY(id).name)} · ${esc(C(CITY(id).country).subregionName)}</div>`,
+      chip: id => `${mini(CITY(id).country)}<span>${esc(CITY(id).name)}, ${esc(C(CITY(id).country).name)}</span>`,
+      title: id => CITY(id).name, subtitle: id => `${C(CITY(id).country).name} · ${C(CITY(id).country).subregionName}`, tip: id => CITY(id).note,
+      hero: (id, w, h) => flag(CITY(id).country, Math.min(w, 220), Math.min(h, 130), 'lg', `Flag of ${C(CITY(id).country).name}`),
+      extra: id => { const c = C(CITY(id).country), o = otherCities(c.code, id);
+        return `Capital of ${c.name}: ${c.capital}${o.length ? `. Other cities: ${o.join(', ')}` : ''}`; },
+      facts: id => [['Country', C(CITY(id).country).name], ['Region', C(CITY(id).country).subregionName]],
+      tile: (id, hidden) => `<span class="fbox" style="height:44px">${hidden ? '<span class="flag-blank"></span>' : flag(CITY(id).country, 66, 44)}</span>
+        <span class="name" style="min-height:22px">${esc(CITY(id).name)}</span><span class="small ${hidden ? 'name hidden' : 'muted'}">${hidden ? 'Hidden' : esc(C(CITY(id).country).name)}</span>`,
+      peek: id => `<span class="city-chip">${esc(CITY(id).name)}</span>`, mini: id => `<span class="city-chip">${esc(CITY(id).name)}</span>`,
+      wall: id => `<span class="city-chip">${esc(CITY(id).name)}</span>`,
+      look: id => esc(CITY(id).name), compare: id => esc(CITY(id).name),
+      search: id => [CITY(id).name, ...CITY(id).aliases, C(CITY(id).country).name],
+      sortKey: id => CITY(id).name,
+      // Grouped under each country normally; with countries hidden, a plain A to Z list so the headings don't give them away.
+      table: hide => hide
+        ? { cols: ['City', 'Country', 'Region'], group: id => CITY(id).name[0],
+          cells: (id, hidden) => [`<b>${esc(CITY(id).name)}</b>`, hidden ? '<span class="faint">Hidden, click to reveal</span>' : `<span class="row" style="gap:8px">${mini(CITY(id).country)}${esc(C(CITY(id).country).name)}</span>`,
+            `<span class="muted small">${esc(C(CITY(id).country).subregionName)}</span>`] }
+        : { cols: ['City', 'Known for'], group: id => C(CITY(id).country).name, groupFlag: id => CITY(id).country,
+          order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name),
+          cells: id => [`<b>${esc(CITY(id).name)}</b>`, `<span class="muted small">${esc(CITY(id).note)}</span>`] },
+    },
+  };
+  const info = (d, id) => C(d.country(id)); // the country an item belongs to (region, continent)
 
   // ---------- lessons ----------
-  const nextLesson = () => L.LESSONS.find(l => !S.lessons[l.id]);
-  const lessonById = id => L.LESSONS.find(l => l.id === id);
+  const nextLesson = () => deck().lessons.find(l => !DS().lessons[l.id]);
+  const lessonById = id => deck().lessons.find(l => l.id === id);
+
+  // ---------- deck switcher ----------
+  function drawDeckSwitch() {
+    const now = Date.now();
+    const html = `<div class="seg deck-seg" role="tablist" aria-label="What to learn">${Object.values(DECKS).map(d => {
+      const due = L.dueCodes(S.decks[d.id].cards, now, d.valid).length;
+      return `<button role="tab" aria-selected="${d.id === deck().id}" class="${d.id === deck().id ? 'on' : ''}" data-act="deck" data-arg="${d.id}"
+        title="${due ? `${due} due for review` : ''}">${d.name}${due ? `<i class="due-dot"></i>` : ''}</button>`; }).join('')}</div>`;
+    $('#deck-switch').innerHTML = html;
+    $('#deckbar').innerHTML = html;
+    document.title = `${deck().name} · Flags`;
+  }
+  function setDeck(id) {
+    if (!DECKS[id] || id === S.settings.deck) return;
+    if (session && !session.done) endSession();
+    S.settings.deck = id; save();
+    const name = location.hash.replace(/^#\/?/, '').split('/')[0];
+    if (['lesson', 'group', 'play', 'results', 'review', 'weak'].includes(name)) go(['play', 'results'].includes(name) ? '#/' : '#/learn');
+    else route();
+  }
 
   // ---------- router ----------
   let keyHandler = null, session = null, sessionTick = null;
@@ -137,45 +244,47 @@
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
     if (name !== 'play' && session && !session.done) endSession();
     keyHandler = null; closeModal(); hideTip();
+    document.body.classList.toggle('in-session', name === 'play');
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active',
       a.dataset.nav === ({ '': 'home', lesson: 'learn', group: 'learn', review: 'learn', weak: 'learn', play: session && session.nav, results: session && session.nav }[name] ?? name)));
-    const due = L.dueCodes(S.cards, Date.now()).length;
+    const due = L.dueCodes(DS().cards, Date.now(), deck().valid).length;
     const learnLink = $('[data-nav="learn"]');
     learnLink.querySelector('.badge-count')?.remove();
     if (due) learnLink.insertAdjacentHTML('beforeend', `<span class="badge-count" title="${due} due for review">${due}</span>`);
+    drawDeckSwitch();
     (ROUTES[name] || home)(arg ? decodeURIComponent(arg) : undefined);
-    if (name !== 'play') { window.scrollTo(0, 0); }
+    if (name !== 'play') window.scrollTo(0, 0);
   }
   addEventListener('hashchange', route);
 
   // ---------- home ----------
   function home() {
-    const now = Date.now(), due = L.dueCodes(S.cards, now);
-    const n = counts(ALL), today = S.activity[L.dayKey(now)] || 0, goal = S.settings.goal;
-    const streak = L.streak(S.activity, now), next = nextLesson(), weak = L.weakest(S.cards, 8);
+    const d = deck(), now = Date.now(), due = L.dueCodes(DS().cards, now, d.valid);
+    const n = counts(d.items), N = d.items.length, today = S.activity[L.dayKey(now)] || 0, goal = S.settings.goal;
+    const streak = L.streak(S.activity, now), next = nextLesson(), weak = L.weakest(DS().cards, 8, d.valid);
     const hour = new Date().getHours();
     const greet = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-    const upcoming = Object.values(S.cards).filter(r => r.box >= 1 && r.due > now).sort((a, b) => a.due - b.due)[0];
-    const started = Object.keys(S.cards).length > 0;
-    const peek = codes => `<div class="flags-peek">${codes.slice(0, 7).map(c => flag(c, 40, 26)).join('')}</div>`;
+    const upcoming = Object.entries(DS().cards).filter(([id, r]) => d.valid[id] && r.box >= 1 && r.due > now).map(([, r]) => r).sort((a, b) => a.due - b.due)[0];
+    const started = Object.keys(DS().cards).length > 0;
+    const peek = ids => `<div class="flags-peek">${ids.slice(0, 7).map(d.peek).join('')}</div>`;
 
     const reviewCard = due.length
-      ? `<div tabindex="0" role="button" class="card action ${due.length ? 'primary-action' : ''}" data-go="#/review"><span class="kicker">Daily review</span>
-          <h2>${plural(due.length, 'flag')} due</h2><p class="muted">Recall them now, right before you'd forget, so they stick.</p>${peek(due)}</div>`
+      ? `<div tabindex="0" role="button" class="card action primary-action" data-go="#/review"><span class="kicker">Daily review</span>
+          <h2>${plural(due.length, d.one, d.many)} due</h2><p class="muted">Recall them now, right before you'd forget, so they stick.</p>${peek(due)}</div>`
       : `<div tabindex="0" role="button" class="card action" data-go="#/learn"><span class="kicker">Daily review</span><h2>All caught up</h2>
-          <p class="muted">${upcoming ? `Next review ${until(upcoming.due)}.` : 'Finish a lesson or a quiz and your flags will start coming back for review.'}</p></div>`;
+          <p class="muted">${upcoming ? `Next review ${until(upcoming.due)}.` : `Finish a lesson or a quiz and your ${d.many} will start coming back for review.`}</p></div>`;
     const lessonCard = next
       ? `<div tabindex="0" role="button" class="card action ${due.length ? '' : 'primary-action'}" data-go="#/lesson/${next.id}"><span class="kicker">${started ? 'Next lesson' : 'Start here'}</span>
-          <h2>${esc(next.title)}</h2><p class="muted">${next.continent} · ${plural(next.codes.length, 'flag')}</p>${peek(next.codes)}</div>`
-      : `<div tabindex="0" role="button" class="card action" data-go="#/learn"><span class="kicker">Lessons</span><h2>All ${L.LESSONS.length} done</h2><p class="muted">Keep them fresh with reviews and look-alike drills.</p></div>`;
-    const quizCard = `<div tabindex="0" role="button" class="card action" data-act="quick" data-arg="10"><span class="kicker">Quick quiz</span><h2>10 random flags</h2>
-      <p class="muted">${KIND[(S.settings.quiz || {}).kind || 'name'][0]}, from anywhere in the world.</p></div>`;
+          <h2>${esc(next.title)}</h2><p class="muted">${next.continent} · ${plural(next.codes.length, d.one, d.many)}</p>${peek(next.codes)}</div>`
+      : `<div tabindex="0" role="button" class="card action" data-go="#/learn"><span class="kicker">Lessons</span><h2>All ${d.lessons.length} done</h2><p class="muted">Keep them fresh with reviews and quizzes.</p></div>`;
+    const quizCard = `<div tabindex="0" role="button" class="card action" data-act="quick" data-arg="10"><span class="kicker">Quick quiz</span><h2>10 random ${d.many}</h2>
+      <p class="muted">${kindName(d, quizCfg().kind)}, from anywhere in the world.</p></div>`;
 
-    const recent = S.quizzes.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
+    const recent = DS().quizzes.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
     view.innerHTML = `
-      <div class="page-head"><div><h1>${greet}</h1><p>${started ? `${n.learning} learning, ${n.known} known and ${n.mastered} mastered, out of 197.` : 'Learn all 197 flags with short lessons, spaced reviews and quizzes.'}</p></div></div>
+      <div class="page-head"><div><h1>${greet}</h1><p>${started ? `${d.name}: ${n.learning} learning, ${n.known} known and ${n.mastered} mastered, out of ${N}.` : `Learn all ${N} ${d.many} with short lessons, spaced reviews and quizzes.`}</p></div></div>
       <div class="grid g4">
-        <div class="card stat"><div class="label">Mastered</div><div class="value num">${n.mastered}<small>/ 197</small></div><div class="meter"><i style="width:${pct(n.mastered, 197)}%"></i></div></div>
+        <div class="card stat"><div class="label">${d.name} mastered</div><div class="value num">${n.mastered}<small>/ ${N}</small></div><div class="meter"><i style="width:${pct(n.mastered, N)}%"></i></div></div>
         <div class="card stat"><div class="label">Due for review</div><div class="value num">${due.length}</div><div class="sub">${due.length ? 'Ready now' : upcoming ? `Next ${until(upcoming.due)}` : 'Nothing scheduled yet'}</div></div>
         <div class="card stat"><div class="label">Day streak</div><div class="value num">${streak}<small>${streak === 1 ? 'day' : 'days'}</small></div><div class="sub">${today ? 'Practised today' : streak ? 'Practise today to keep it' : 'Answer anything to start one'}</div></div>
         <div class="card stat"><div class="label">Today</div><div class="value num">${today}<small>/ ${goal}</small></div><div class="meter"><i style="width:${Math.min(100, pct(today, goal))}%;${today >= goal ? 'background:var(--good)' : ''}"></i></div></div>
@@ -184,20 +293,20 @@
       <div class="grid g2 section">
         <div class="card">
           <div class="card-head"><h2>World progress</h2><a class="small muted" href="#/progress">Details</a></div>
-          ${D.CONTINENTS.map(cn => { const codes = ALL.filter(c => C(c).continent === cn); const k = counts(codes);
-            return `<div class="continent-row"><span>${cn}</span>${mbar(codes)}<span class="n num">${k.known + k.mastered}/${codes.length}</span></div>`; }).join('')}
+          ${D.CONTINENTS.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); const k = counts(ids);
+            return `<div class="continent-row"><span>${cn}</span>${mbar(ids)}<span class="n num">${k.known + k.mastered}/${ids.length}</span></div>`; }).join('')}
           <div style="margin-top:14px">${legend()}</div>
         </div>
         <div class="stack">
           <div class="card">
             <div class="card-head"><h2>Recent quizzes</h2><a class="small muted" href="#/progress">History</a></div>
-            ${recent.length ? recent.map(q => `<div class="list-row"><div class="grow"><div>${esc(q.label)}</div><div class="small faint">${KIND[q.kind][0]} · ${ago(q.ts)}</div></div><span class="score">${q.correct}/${q.total}</span><span class="faint num small" style="width:42px;text-align:right">${pct(q.correct, q.total)}%</span></div>`).join('')
+            ${recent.length ? recent.map(q => `<div class="list-row"><div class="grow"><div>${esc(q.label)}</div><div class="small faint">${kindName(d, q.kind)} · ${ago(q.ts)}</div></div><span class="score">${q.correct}/${q.total}</span><span class="faint num small" style="width:42px;text-align:right">${pct(q.correct, q.total)}%</span></div>`).join('')
               : '<div class="empty">No quizzes yet. Your attempts will show up here.</div>'}
           </div>
           <div class="card">
             <div class="card-head"><h2>Needs work</h2>${weak.length ? '<a class="small muted" href="#/weak">Practise these</a>' : ''}</div>
-            ${weak.length ? `<div class="row wrap" style="gap:12px">${weak.map(c => `<button class="lookalike-btn" data-act="detail" data-arg="${c}" data-list="${weak.join(',')}" data-tip="${esc(C(c).name)}" style="background:none;border:0;padding:0;cursor:pointer">${flag(c, 64, 40)}</button>`).join('')}</div>`
-              : '<div class="empty">Flags you miss will collect here so you can drill them.</div>'}
+            ${weak.length ? `<div class="row wrap" style="gap:10px">${weak.map(id => `<button class="plain-btn" data-act="detail" data-arg="${id}" data-list="${weak.join(',')}" data-tip="${esc(d.title(id))}">${d.id === 'cities' ? d.mini(id) : flag(d.country(id), 64, 40)}</button>`).join('')}</div>`
+              : `<div class="empty">${d.name} you miss will collect here so you can drill them.</div>`}
           </div>
         </div>
       </div>`;
@@ -205,67 +314,72 @@
 
   // ---------- learn ----------
   function learn() {
-    const now = Date.now(), due = L.dueCodes(S.cards, now), weak = L.weakest(S.cards, 12), next = nextLesson();
-    const doneCount = L.LESSONS.filter(l => S.lessons[l.id]).length;
+    const d = deck(), now = Date.now(), due = L.dueCodes(DS().cards, now, d.valid), weak = L.weakest(DS().cards, 12, d.valid), next = nextLesson();
+    const doneCount = d.lessons.filter(l => DS().lessons[l.id]).length;
     view.innerHTML = `
-      <div class="page-head"><div><h1>Learn</h1><p>Short lessons by region, reviews spaced out so flags stick, and drills for flags that look alike.</p></div></div>
-      <div class="grid g3">
+      <div class="page-head"><div><h1>Learn ${d.many}</h1><p>Short lessons by region, reviews spaced out so they stick${d.groups.length ? `, and drills for ${d.many} people mix up` : ''}.</p></div></div>
+      <div class="grid ${d.groups.length ? 'g3' : 'g2'}">
         <div class="card stack">
-          <div><h2>Daily review</h2><p class="muted small" style="margin-top:6px">Flags come back after 1, 3, 7, 16, 35 and 90 days. Miss one and it starts over.</p></div>
-          <button class="btn ${due.length ? 'primary' : ''}" data-go="#/review" ${due.length ? '' : 'disabled'}>${due.length ? `Review ${plural(due.length, 'flag')}` : 'Nothing due'}</button>
+          <div><h2>Daily review</h2><p class="muted small" style="margin-top:6px">${d.name} come back after 1, 3, 7, 16, 35 and 90 days. Miss one and it starts over.</p></div>
+          <button class="btn ${due.length ? 'primary' : ''}" data-go="#/review" ${due.length ? '' : 'disabled'}>${due.length ? `Review ${plural(due.length, d.one, d.many)}` : 'Nothing due'}</button>
         </div>
         <div class="card stack">
-          <div><h2>Weak spots</h2><p class="muted small" style="margin-top:6px">The flags you've missed most lately, until they stop being weak.</p></div>
-          <button class="btn" data-go="#/weak" ${weak.length ? '' : 'disabled'}>${weak.length ? `Practise ${plural(weak.length, 'flag')}` : 'None yet'}</button>
+          <div><h2>Weak spots</h2><p class="muted small" style="margin-top:6px">The ${d.many} you've missed lately, until they stop being weak.</p></div>
+          <button class="btn" data-go="#/weak" ${weak.length ? '' : 'disabled'}>${weak.length ? `Practise ${plural(weak.length, d.one, d.many)}` : 'None yet'}</button>
         </div>
-        <div class="card stack">
-          <div><h2>Look-alikes</h2><p class="muted small" style="margin-top:6px">${D.GROUPS.length} sets of flags people mix up, side by side with what tells them apart.</p></div>
+        ${d.groups.length ? `<div class="card stack">
+          <div><h2>Look-alikes</h2><p class="muted small" style="margin-top:6px">${d.groups.length} sets of ${d.many} people mix up, side by side with what tells them apart.</p></div>
           <button class="btn" data-act="scroll" data-arg="lookalikes">Compare sets</button>
-        </div>
+        </div>` : ''}
       </div>
       <div class="section">
-        <div class="section-head"><h2>Lessons</h2><span class="muted small">${doneCount} of ${L.LESSONS.length} done</span></div>
-        ${D.CONTINENTS.map(cn => `<div class="continent-block"><h3>${cn}</h3><div class="lesson-grid">${L.LESSONS.filter(l => l.continent === cn).map(l => {
-          const k = counts(l.codes), done = S.lessons[l.id], isNext = next && next.id === l.id;
+        <div class="section-head"><h2>Lessons</h2><span class="muted small">${doneCount} of ${d.lessons.length} done</span></div>
+        ${D.CONTINENTS.map(cn => `<div class="continent-block"><h3>${cn}</h3><div class="lesson-grid">${d.lessons.filter(l => l.continent === cn).map(l => {
+          const k = counts(l.codes), done = DS().lessons[l.id], isNext = next && next.id === l.id;
           return `<div class="card lesson ${isNext ? 'next' : ''}" data-go="#/lesson/${l.id}" tabindex="0" role="link">
             <div class="top"><h3>${esc(l.title)}</h3>${done ? `<span class="done-mark">${check}Done</span>` : isNext ? '<span class="next-tag">Next</span>' : `<span class="faint small">${l.codes.length}</span>`}</div>
-            <div class="flags-row">${l.codes.map(c => flag(c, 34, 22)).join('')}</div>
+            <div class="flags-row">${l.codes.map(d.mini).join('')}</div>
             ${mbar(l.codes, 6)}
             <div class="small faint">${k.known + k.mastered} of ${l.codes.length} known${k.mastered ? ` · ${k.mastered} mastered` : ''}</div>
           </div>`; }).join('')}</div></div>`).join('')}
       </div>
-      <div class="section" id="lookalikes">
+      ${d.groups.length ? `<div class="section" id="lookalikes">
         <div class="section-head"><h2>Look-alikes</h2><span class="muted small">Open a set to compare, then drill it</span></div>
-        <div class="lesson-grid">${D.GROUPS.map(g => `<div class="card group-card" data-go="#/group/${g.id}" tabindex="0" role="link">
-          <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.map(c => flag(c, 48, 30)).join('')}</div>
-          <div class="small faint">${g.codes.map(c => esc(C(c).name)).join(', ')}</div></div>`).join('')}</div>
-      </div>`;
+        <div class="lesson-grid">${d.groups.map(g => `<div class="card group-card" data-go="#/group/${g.id}" tabindex="0" role="link">
+          <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.slice(0, 6).map(c => flag(c, 48, 30)).join('')}</div>
+          <div class="small faint">${g.codes.map(c => esc(d.id === 'capitals' ? C(c).capital : C(c).name)).join(', ')}</div></div>`).join('')}</div>
+      </div>` : ''}`;
   }
 
-  // Lesson: study each flag, then practise until each is right (name it, find it, type it).
+  function studyCardBody(d, id) {
+    const looks = d.looks[id] || [], extra = d.extra(id), tip = d.tip(id);
+    return `${d.hero(id, 440, 260)}
+      <div><h1>${esc(d.title(id))}</h1><p class="meta" style="margin-top:6px">${esc(d.subtitle(id))}</p></div>
+      ${tip ? `<p class="tip">${esc(tip)}</p>` : ''}${extra ? `<p class="muted small" style="max-width:560px">${esc(extra)}</p>` : ''}
+      ${looks.length ? `<div><div class="small faint" style="margin-bottom:8px">Don't confuse with</div><div class="lookalikes">${looks.map(o => `<button data-act="detail" data-arg="${o}">${d.look(o)}</button>`).join('')}</div></div>` : ''}`;
+  }
+
+  // Lesson: study each item, then practise until each is right (recognise it, find it, type it).
   function lessonView(id) {
-    const l = lessonById(id);
+    const d = deck(), l = lessonById(id);
     if (!l) return go('#/learn');
     let i = 0;
     const draw = () => {
-      const c = C(l.codes[i]), looks = D.LOOKS[c.code] || [], last = i === l.codes.length - 1;
+      const code = l.codes[i], last = i === l.codes.length - 1;
       view.innerHTML = `<div class="study">
         <div class="session-top"><a class="btn ghost" href="#/learn">${cross}<span class="sr">Back</span></a>
-          <div class="title grow">${esc(l.title)} <span class="faint">· study</span></div>
+          <div class="title grow">${esc(l.title)} <span class="faint">· ${d.many} · study</span></div>
           <button class="btn ghost" data-act="lesson-practice" data-arg="${l.id}">Skip to practice</button></div>
         <div class="card study-card pop">
           <div class="dots">${l.codes.map((_, j) => `<i class="${j === i ? 'on' : j < i ? 'seen' : ''}"></i>`).join('')}</div>
-          ${flag(c.code, 440, 260, 'lg', `Flag of ${c.name}`)}
-          <div><h1>${esc(c.name)}</h1><p class="meta" style="margin-top:6px">Capital ${esc(c.capital)} · ${esc(c.subregionName)}</p></div>
-          <p class="tip">${esc(c.tip)}</p>
-          ${looks.length ? `<div><div class="small faint" style="margin-bottom:8px">Don't confuse with</div><div class="lookalikes">${looks.map(o => `<button data-act="detail" data-arg="${o}">${flag(o, 72, 44)}<span>${esc(C(o).name)}</span></button>`).join('')}</div></div>` : ''}
-          <div class="note-box"><label for="note">Your memory hook</label><textarea id="note" class="input" rows="2" placeholder="Anything that helps you remember it">${esc(S.notes[c.code] || '')}</textarea></div>
+          ${studyCardBody(d, code)}
+          <div class="note-box"><label for="note">Your memory hook</label><textarea id="note" class="input" rows="2" placeholder="Anything that helps you remember it">${esc(DS().notes[code] || '')}</textarea></div>
           <div class="row" style="justify-content:center;gap:12px;margin-top:4px">
             <button class="btn" data-act="study-prev" ${i ? '' : 'disabled'}>Back <span class="kbd">&larr;</span></button>
             <button class="btn primary big" data-act="study-next">${last ? 'Start practice' : 'Next'} <span class="kbd">&rarr;</span></button>
           </div>
         </div></div>`;
-      $('#note').addEventListener('input', e => setNote(c.code, e.target.value));
+      $('#note').addEventListener('input', e => setNote(code, e.target.value));
     };
     actions['study-prev'] = () => { if (i) { i--; draw(); } };
     actions['study-next'] = () => { if (i < l.codes.length - 1) { i++; draw(); } else startLessonPractice(l); };
@@ -277,31 +391,35 @@
     draw();
   }
 
-  function choicesFor(code, prefer) {
-    const pick = L.shuffle(prefer.filter(c => c !== code)).slice(0, 3);
-    for (const d of L.distractors(code, 6)) if (pick.length < 3 && !pick.includes(d)) pick.push(d);
-    return L.shuffle([code, ...pick]);
+  // Options for a practice question: prefer ones from `prefer` (the lesson or set), fill up with the deck's usual picks.
+  function choicesFor(d, id, prefer) {
+    const pick = [];
+    const ok = x => x !== id && !pick.includes(x) && (d.id !== 'cities' || ![id, ...pick].some(p => CITY(p).country === CITY(x).country));
+    for (const x of L.shuffle(prefer)) if (pick.length < 3 && ok(x)) pick.push(x);
+    for (const x of d.distract(id, 6)) if (pick.length < 3 && ok(x)) pick.push(x);
+    return L.shuffle([id, ...pick]);
   }
   function startLessonPractice(l) {
+    const d = deck();
     const qs = [
-      ...L.shuffle(l.codes).map(code => ({ code, kind: 'name', choices: choicesFor(code, l.codes) })),
-      ...L.shuffle(l.codes).map(code => ({ code, kind: 'flag', choices: choicesFor(code, l.codes) })),
+      ...L.shuffle(l.codes).map(code => ({ code, kind: 'name', choices: choicesFor(d, code, l.codes) })),
+      ...L.shuffle(l.codes).map(code => ({ code, kind: 'flag', choices: choicesFor(d, code, l.codes) })),
       ...L.shuffle(l.codes).map(code => ({ code, kind: 'type' })),
     ];
     startSession({ mode: 'lesson', nav: 'learn', title: l.title, queue: qs, requeue: true, lesson: l.id, back: '#/learn' });
   }
 
   function groupView(id) {
-    const gi = D.GROUPS.findIndex(g => g.id === id);
+    const d = deck(), gi = d.groups.findIndex(g => g.id === id);
     if (gi < 0) return go('#/learn');
-    const g = D.GROUPS[gi], prev = D.GROUPS[gi - 1], next = D.GROUPS[gi + 1];
+    const g = d.groups[gi], prev = d.groups[gi - 1], next = d.groups[gi + 1];
     view.innerHTML = `<div class="study" style="max-width:1000px">
       <div class="session-top"><a class="btn ghost" href="#/learn">${cross}<span class="sr">Back</span></a><div class="title grow">Look-alikes · ${esc(g.title)}</div>
-        <span class="faint small">${gi + 1} of ${D.GROUPS.length}</span></div>
+        <span class="faint small">${gi + 1} of ${d.groups.length}</span></div>
       <div class="card" style="padding:26px">
         <p style="font-size:17px;text-align:center;max-width:680px;margin:0 auto 24px">${esc(g.tip)}</p>
         <div class="compare">${g.codes.map(c => `<button class="item card" data-act="detail" data-arg="${c}" data-list="${g.codes.join(',')}" style="cursor:pointer">
-          <span class="fbox" style="height:140px">${flag(c, 220, 140, 'lg', `Flag of ${C(c).name}`)}</span><h3>${esc(C(c).name)}</h3><span class="small muted">${esc(C(c).tip)}</span>${levelPill(c)}</button>`).join('')}</div>
+          ${d.compare(c)}${levelPill(c)}</button>`).join('')}</div>
         <div class="row" style="justify-content:center;margin-top:26px;gap:12px">
           ${prev ? `<a class="btn ghost" href="#/group/${prev.id}">&larr; ${esc(prev.title)}</a>` : ''}
           <button class="btn primary big" data-act="drill" data-arg="${g.id}">Drill this set <span class="kbd">Enter</span></button>
@@ -316,81 +434,87 @@
   }
 
   function startReview() {
-    const due = L.dueCodes(S.cards, Date.now()).slice(0, 40);
+    const d = deck(), due = L.dueCodes(DS().cards, Date.now(), d.valid).slice(0, 40);
     if (!due.length) { toast('Nothing is due for review right now'); return go('#/learn'); }
-    startSession({ mode: 'review', nav: 'learn', title: 'Daily review', queue: L.shuffle(due).map(code => ({ code, kind: 'card' })), requeue: true, back: '#/learn' });
+    startSession({ mode: 'review', nav: 'learn', title: `${d.name} review`, queue: L.shuffle(due).map(code => ({ code, kind: 'card' })), requeue: true, back: '#/learn' });
   }
   function startWeak() {
-    const weak = L.weakest(S.cards, 12);
-    if (!weak.length) { toast('No weak flags yet'); return go('#/learn'); }
+    const d = deck(), weak = L.weakest(DS().cards, 12, d.valid);
+    if (!weak.length) { toast(`No weak ${d.many} yet`); return go('#/learn'); }
     const kinds = ['name', 'flag', 'type'];
     startSession({ mode: 'practice', nav: 'learn', title: 'Weak spots', requeue: true, back: '#/learn',
-      queue: L.shuffle(weak).map((code, i) => ({ code, kind: kinds[i % 3], choices: choicesFor(code, D.LOOKS[code] || []) })) });
+      queue: L.shuffle(weak).map((code, i) => ({ code, kind: kinds[i % 3], choices: choicesFor(d, code, d.looks[code] || []) })) });
   }
 
   // ---------- quiz setup ----------
-  const quizCfg = () => ({ scope: 'world', continents: [], subregions: [], groups: [], custom: [], kind: 'name', length: 20, ...(S.settings.quiz || {}) });
+  const quizCfg = () => ({ scope: 'world', continents: [], subregions: [], groups: [], custom: [], items: [], kind: 'name', length: 20, ...(S.settings.quiz[deck().id] || {}) });
   function scopeCodes(q) {
+    const d = deck(), inf = id => info(d, id);
     switch (q.scope) {
-      case 'continents': return ALL.filter(c => q.continents.includes(C(c).continent));
-      case 'regions': return ALL.filter(c => q.subregions.includes(C(c).subregion));
-      case 'countries': return q.custom.filter(C);
-      case 'groups': return [...new Set(D.GROUPS.filter(g => q.groups.includes(g.id)).flatMap(g => g.codes))];
-      case 'weak': return L.weakest(S.cards, 30);
-      default: return ALL;
+      case 'continents': return d.items.filter(id => q.continents.includes(inf(id).continent));
+      case 'regions': return d.items.filter(id => q.subregions.includes(inf(id).subregion));
+      case 'countries': return d.items.filter(id => q.custom.includes(d.country(id)));
+      case 'groups': return [...new Set(d.groups.filter(g => q.groups.includes(g.id)).flatMap(g => g.codes))];
+      case 'items': return (q.items || []).filter(id => d.valid[id]);
+      case 'weak': return L.weakest(DS().cards, 30, d.valid);
+      default: return d.items;
     }
   }
   function scopeLabel(q) {
-    const list = (xs, n) => xs.length <= 3 ? xs.join(', ') : `${xs.slice(0, 2).join(', ')} +${xs.length - 2}`;
+    const d = deck(), list = xs => xs.length <= 3 ? xs.join(', ') : `${xs.slice(0, 2).join(', ')} +${xs.length - 2}`;
     switch (q.scope) {
       case 'continents': return list(q.continents);
       case 'regions': return list(q.subregions.map(id => D.SUBREGIONS.find(s => s.id === id).name));
       case 'countries': return q.custom.length <= 3 ? q.custom.map(c => C(c).name).join(', ') : `${q.custom.length} chosen countries`;
-      case 'groups': return `Look-alikes: ${list(D.GROUPS.filter(g => q.groups.includes(g.id)).map(g => g.title))}`;
+      case 'groups': return `Look-alikes: ${list(d.groups.filter(g => q.groups.includes(g.id)).map(g => g.title))}`;
+      case 'items': return q.label || `${plural(q.items.length, d.one, d.many)}`;
       case 'weak': return 'Weak spots';
       default: return 'Whole world';
     }
   }
   const qLen = (q, n) => q.length === 'all' ? n : Math.min(q.length, n);
   // Same scope + type + length = comparable attempts for "personal best".
-  const qKey = q => [q.scope, q.kind, q.length, q.scope === 'continents' ? q.continents.slice().sort() : q.scope === 'regions' ? q.subregions.slice().sort() : q.scope === 'groups' ? q.groups.slice().sort() : q.scope === 'countries' ? q.custom.slice().sort() : ''].join('|');
+  const qKey = q => [q.scope, q.kind, q.length, { continents: q.continents, regions: q.subregions, groups: q.groups, countries: q.custom, items: q.items }[q.scope]?.slice().sort() || ''].join('|');
 
   let pickFilter = '';
   function quizSetup() {
-    const q = quizCfg();
-    const setQ = patch => { S.settings.quiz = { ...q, ...patch }; save(); quizSetup(); };
+    const d = deck(), q = quizCfg();
+    if (q.scope === 'groups' && !d.groups.length) q.scope = 'world';
+    if (q.scope === 'items') q.scope = 'world';
+    const setQ = patch => { S.settings.quiz[d.id] = { ...q, ...patch }; save(); quizSetup(); };
     const codes = scopeCodes(q), n = qLen(q, codes.length);
-    const best = S.quizzes.filter(x => x.key === qKey(q)).sort((a, b) => b.correct / b.total - a.correct / a.total || a.ms - b.ms)[0];
+    const best = DS().quizzes.filter(x => x.key === qKey(q)).sort((a, b) => b.correct / b.total - a.correct / a.total || a.ms - b.ms)[0];
     const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
+    const countIn = f => d.items.filter(id => f(info(d, id))).length;
     const pickShown = () => { const f = L.norm(pickFilter); return D.COUNTRIES.filter(c => !f || L.norm([c.name, c.capital, c.subregionName, c.continent, ...c.aliases].join(' ')).includes(f)).map(c => c.code); };
+    const scopes = [['world', 'Whole world'], ['continents', 'Continents'], ['regions', 'Regions'], ['countries', 'Pick countries'], ...(d.groups.length ? [['groups', 'Look-alikes']] : []), ['weak', 'Weak spots']];
     const scopeBody = {
-      world: `<p class="muted">All 197 flags. Pick a length below for a random set.</p>`,
-      continents: `<div class="chips">${D.CONTINENTS.map(cn => `<button class="chip ${q.continents.includes(cn) ? 'on' : ''}" data-act="q-cont" data-arg="${cn}">${cn} <span class="faint">${ALL.filter(c => C(c).continent === cn).length}</span></button>`).join('')}</div>`,
-      regions: D.CONTINENTS.map(cn => `<div class="sub-group"><span class="faint">${cn}</span><div class="chips">${D.SUBREGIONS.filter(s => s.continent === cn).map(s => `<button class="chip ${q.subregions.includes(s.id) ? 'on' : ''}" data-act="q-sub" data-arg="${s.id}">${esc(s.name)} <span class="faint">${ALL.filter(c => C(c).subregion === s.id).length}</span></button>`).join('')}</div></div>`).join(''),
+      world: `<p class="muted">All ${d.items.length} ${d.many}. Pick a length below for a random set.</p>`,
+      continents: `<div class="chips">${D.CONTINENTS.map(cn => `<button class="chip ${q.continents.includes(cn) ? 'on' : ''}" data-act="q-cont" data-arg="${cn}">${cn} <span class="faint">${countIn(c => c.continent === cn)}</span></button>`).join('')}</div>`,
+      regions: D.CONTINENTS.map(cn => `<div class="sub-group"><span class="faint">${cn}</span><div class="chips">${D.SUBREGIONS.filter(s => s.continent === cn && countIn(c => c.subregion === s.id)).map(s => `<button class="chip ${q.subregions.includes(s.id) ? 'on' : ''}" data-act="q-sub" data-arg="${s.id}">${esc(s.name)} <span class="faint">${countIn(c => c.subregion === s.id)}</span></button>`).join('')}</div></div>`).join(''),
       countries: `<div class="row wrap"><div class="search grow">${searchIcon}<input class="input" id="pick-q" placeholder="Search countries, capitals or regions" value="${esc(pickFilter)}"></div>
           <button class="btn" data-act="pick-all">Select shown</button><button class="btn ghost" data-act="pick-none">Clear</button></div>
-          <div class="small muted" style="margin-top:10px">${q.custom.length} selected</div><div class="pick-list" id="pick-list"></div>`,
-      groups: `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="q-groups-all">${q.groups.length === D.GROUPS.length ? 'Clear all' : 'Select all sets'}</button></div>
-          <div class="chips">${D.GROUPS.map(g => `<button class="chip ${q.groups.includes(g.id) ? 'on' : ''}" data-act="q-group" data-arg="${g.id}">${g.codes.slice(0, 3).map(c => flag(c, 24, 15)).join('')} ${esc(g.title)}</button>`).join('')}</div>`,
-      weak: `<p class="muted">${codes.length ? `Your ${codes.length} weakest flags, based on recent misses.` : 'Nothing here yet. Flags you miss will show up as weak spots.'}</p>`,
+          <div class="small muted" style="margin-top:10px">${q.custom.length} selected${d.id === 'cities' ? ` · ${plural(codes.length, 'city', 'cities')} in them` : ''}</div><div class="pick-list" id="pick-list"></div>`,
+      groups: `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="q-groups-all">${q.groups.length === d.groups.length ? 'Clear all' : 'Select all sets'}</button></div>
+          <div class="chips">${d.groups.map(g => `<button class="chip ${q.groups.includes(g.id) ? 'on' : ''}" data-act="q-group" data-arg="${g.id}">${g.codes.slice(0, 3).map(c => flag(c, 24, 15)).join('')} ${esc(g.title)}</button>`).join('')}</div>`,
+      weak: `<p class="muted">${codes.length ? `Your ${codes.length} weakest ${d.many}, based on recent misses.` : `Nothing here yet. ${d.name} you miss will show up as weak spots.`}</p>`,
     }[q.scope];
 
     view.innerHTML = `
-      <div class="page-head"><div><h1>Quiz</h1><p>Test yourself on any part of the world. Every answer counts toward your progress.</p></div></div>
+      <div class="page-head"><div><h1>Quiz: ${d.many}</h1><p>Test yourself on any part of the world. Every answer counts toward your progress.</p></div></div>
       <div class="quick">
-        <button data-act="quick" data-arg="10"><b>Random 10</b><span>${KIND[q.kind][0]}, whole world</span></button>
-        <button data-act="quick" data-arg="25"><b>Random 25</b><span>${KIND[q.kind][0]}, whole world</span></button>
-        <button data-act="quick" data-arg="all"><b>All 197</b><span>${KIND[q.kind][0]}, the full set</span></button>
+        <button data-act="quick" data-arg="10"><b>Random 10</b><span>${kindName(d, q.kind)}, whole world</span></button>
+        <button data-act="quick" data-arg="25"><b>Random 25</b><span>${kindName(d, q.kind)}, whole world</span></button>
+        <button data-act="quick" data-arg="all"><b>All ${d.items.length}</b><span>${kindName(d, q.kind)}, the full set</span></button>
       </div>
       <div class="setup section">
         <div>
           <div class="card"><div class="step-label">1 · What to quiz</div>
-            <div class="seg" style="margin-bottom:16px">${[['world', 'Whole world'], ['continents', 'Continents'], ['regions', 'Regions'], ['countries', 'Pick countries'], ['groups', 'Look-alikes'], ['weak', 'Weak spots']]
-              .map(([id, t]) => `<button class="${q.scope === id ? 'on' : ''}" data-act="q-scope" data-arg="${id}">${t}</button>`).join('')}</div>
+            <div class="seg" style="margin-bottom:16px">${scopes.map(([id, t]) => `<button class="${q.scope === id ? 'on' : ''}" data-act="q-scope" data-arg="${id}">${t}</button>`).join('')}</div>
             ${scopeBody}
           </div>
           <div class="card"><div class="step-label">2 · Question type</div>
-            <div class="kinds">${Object.entries(KIND).map(([id, [t, d]]) => `<button class="kind ${q.kind === id ? 'on' : ''}" data-act="q-kind" data-arg="${id}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
+            <div class="kinds">${[...Object.entries(d.kinds), ['mixed', MIXED]].map(([id, [t, ds]]) => `<button class="kind ${q.kind === id ? 'on' : ''}" data-act="q-kind" data-arg="${id}"><b>${t}</b><span>${ds}</span></button>`).join('')}</div>
           </div>
           <div class="card"><div class="step-label">3 · Length</div>
             <div class="chips">${[10, 20, 50, 'all'].map(len => `<button class="chip ${q.length === len ? 'on' : ''}" data-act="q-len" data-arg="${len}">${len === 'all' ? `All${codes.length ? ` (${codes.length})` : ''}` : len}</button>`).join('')}</div>
@@ -398,7 +522,7 @@
         </div>
         <div class="card summary-card stack">
           <div><div class="step-label">Your quiz</div><div class="count num">${n}</div><div class="muted">${n === 1 ? 'question' : 'questions'}</div></div>
-          <div><div style="font-weight:650">${esc(scopeLabel(q) || 'Nothing selected')}</div><div class="small muted">${KIND[q.kind][0]}${codes.length > n ? ` · random ${n} of ${codes.length}` : ''}</div></div>
+          <div><div style="font-weight:650">${esc(scopeLabel(q) || 'Nothing selected')}</div><div class="small muted">${d.name} · ${kindName(d, q.kind)}${codes.length > n ? ` · random ${n} of ${codes.length}` : ''}</div></div>
           ${best ? `<div class="small muted">Best: <b class="num" style="color:var(--text)">${best.correct}/${best.total}</b> in ${dur(best.ms)} · ${ago(best.ts)}</div>` : ''}
           <button class="btn primary big" data-act="q-start" ${n ? '' : 'disabled'} style="width:100%">Start quiz <span class="kbd">Enter</span></button>
         </div>
@@ -409,27 +533,27 @@
       'q-cont': cn => setQ({ continents: toggle(q.continents, cn) }),
       'q-sub': id => setQ({ subregions: toggle(q.subregions, id) }),
       'q-group': id => setQ({ groups: toggle(q.groups, id) }),
-      'q-groups-all': () => setQ({ groups: q.groups.length === D.GROUPS.length ? [] : D.GROUPS.map(g => g.id) }),
+      'q-groups-all': () => setQ({ groups: q.groups.length === d.groups.length ? [] : d.groups.map(g => g.id) }),
       'q-kind': k => setQ({ kind: k }),
       'q-len': len => setQ({ length: len === 'all' ? 'all' : +len }),
       'q-start': () => n && startQuiz(q),
       'pick-all': () => setQ({ custom: [...new Set([...q.custom, ...pickShown()])] }),
       'pick-none': () => setQ({ custom: [] }),
     });
-    keyHandler = e => { if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON' && n) startQuiz(q); };
+    keyHandler = e => { if (e.key === 'Enter' && !['INPUT', 'BUTTON'].includes(e.target.tagName) && n) startQuiz(q); };
 
     if (q.scope === 'countries') {
       const input = $('#pick-q');
       const drawList = () => {
         const shown = pickShown();
         $('#pick-list').innerHTML = shown.length ? D.COUNTRIES.filter(c => shown.includes(c.code)).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<label class="pick">
-          <input type="checkbox" data-code="${c.code}" ${q.custom.includes(c.code) ? 'checked' : ''}>${flag(c.code, 36, 22)}<span class="grow">${esc(c.name)}</span><span class="small faint">${esc(c.subregionName)}</span></label>`).join('')
+          <input type="checkbox" data-code="${c.code}" ${q.custom.includes(c.code) ? 'checked' : ''}>${flag(c.code, 36, 22)}<span class="grow">${esc(c.name)}</span><span class="small faint">${esc(d.id === 'cities' ? plural((D.CITIES_OF[c.code] || []).length, 'city', 'cities') : c.subregionName)}</span></label>`).join('')
           : '<div class="empty">No matches</div>';
       };
       input.addEventListener('input', () => { pickFilter = input.value; drawList(); });
       $('#pick-list').addEventListener('change', e => {
         const code = e.target.dataset.code; if (!code) return;
-        S.settings.quiz = { ...q, custom: toggle(q.custom, code) }; save();
+        S.settings.quiz[d.id] = { ...q, custom: toggle(q.custom, code) }; save();
         const y = $('#pick-list').scrollTop; quizSetup(); $('#pick-list').scrollTop = y;
       });
       drawList();
@@ -437,47 +561,45 @@
     }
   }
   function startQuiz(q, remember = true) {
-    const codes = scopeCodes(q);
+    const d = deck(), codes = scopeCodes(q);
     if (!codes.length) return;
-    if (remember) { S.settings.quiz = q; save(); }
-    startSession({ mode: 'quiz', nav: 'quiz', title: scopeLabel(q), queue: L.buildQuiz(codes, q.kind, qLen(q, codes.length)), cfg: q, back: '#/quiz' });
+    if (remember) { S.settings.quiz[d.id] = q; save(); }
+    startSession({ mode: 'quiz', nav: 'quiz', title: scopeLabel(q), queue: L.buildQuiz(codes, q.kind, qLen(q, codes.length), Math.random, d.distract), cfg: q, back: '#/quiz' });
   }
 
   // ---------- sessions: one engine for quizzes, lessons, reviews and drills ----------
   function startSession(s) {
-    session = { i: 0, log: [], start: Date.now(), answered: false, ...s };
+    session = { i: 0, log: [], start: Date.now(), answered: false, deck: deck().id, ...s };
     if (/^#\/(review|weak)/.test(location.hash)) location.replace('#/play'); else go('#/play');
   }
   function endSession() { clearInterval(sessionTick); clearTimeout(session && session.timer); session = null; }
 
   function playView() {
     const s = session;
-    if (!s || s.done) return go('#/');
-    const q = s.queue[s.i];
-    const firsts = s.log.filter(x => !x.retry);
-    const right = firsts.filter(x => x.ok).length;
+    if (!s || s.done || s.deck !== deck().id) return go('#/');
+    const d = deck(), q = s.queue[s.i];
+    const right = s.log.filter(x => !x.retry && x.ok).length;
     const total = s.queue.filter(x => !x.retry).length;
     const pos = s.queue.slice(0, s.i).filter(x => !x.retry).length + (q.retry ? 0 : 1);
     s.answered = false; s.revealed = false;
-    const c = C(q.code);
     let body;
     if (q.kind === 'name') {
-      body = `<div class="prompt"><div class="ask">Which country's flag is this?</div><div class="stage">${flag(q.code, 440, 260, 'lg', 'Flag to identify')}</div></div>
-        <div class="choices">${q.choices.map((o, j) => `<button class="choice" data-act="pick" data-arg="${o}"><span class="kbd">${j + 1}</span>${esc(C(o).name)}</button>`).join('')}</div>`;
+      body = `<div class="prompt"><div class="ask">${d.ask.name}</div><div class="stage ${d.textStage ? 'text' : ''}">${d.stage(q.code)}</div></div>
+        <div class="choices">${q.choices.map((o, j) => `<button class="choice" data-act="pick" data-arg="${o}"><span class="kbd">${j + 1}</span>${d.option(o, 'name')}</button>`).join('')}</div>`;
     } else if (q.kind === 'flag') {
-      body = `<div class="prompt"><div class="ask">Which is the flag of</div><div class="country">${esc(c.name)}</div></div>
-        <div class="choices flags-grid">${q.choices.map((o, j) => `<button class="choice flagc" data-act="pick" data-arg="${o}" aria-label="Option ${j + 1}"><span class="kbd">${j + 1}</span>${flag(o, 240, 120, '', `Option ${j + 1}`)}</button>`).join('')}</div>`;
+      body = `<div class="prompt">${d.reverse(q.code)}</div>
+        <div class="choices ${d.flagGrid ? 'flags-grid' : ''}">${q.choices.map((o, j) => `<button class="choice ${d.flagGrid ? 'flagc' : ''}" data-act="pick" data-arg="${o}" aria-label="Option ${j + 1}"><span class="kbd">${j + 1}</span>${d.option(o, 'flag')}</button>`).join('')}</div>`;
     } else {
       const card = q.kind === 'card';
-      body = `<div class="prompt"><div class="ask">${card ? 'Which country is this? Type it, or reveal and grade yourself' : 'Type the country'}</div><div class="stage">${flag(q.code, 440, 260, 'lg', 'Flag to identify')}</div></div>
-        <form class="type-row" id="type-form" autocomplete="off"><input class="input" id="type-in" placeholder="Country name" spellcheck="false" autocapitalize="off" autocomplete="off">
+      body = `<div class="prompt"><div class="ask">${card ? d.ask.card : d.ask.type}</div><div class="stage ${d.textStage ? 'text' : ''}">${d.stage(q.code)}</div>${card ? '<div class="faint small" style="margin-top:12px">Type it, or press Space to reveal and grade yourself</div>' : ''}</div>
+        <form class="type-row" id="type-form" autocomplete="off"><input class="input" id="type-in" placeholder="${d.id === 'capitals' ? 'Capital city' : 'Country name'}" spellcheck="false" autocapitalize="off" autocomplete="off">
           <button class="btn primary" type="submit">Check</button></form>
         <div class="feedback-actions">${card ? '<button class="btn" data-act="reveal">Show answer <span class="kbd">Space</span></button>' : '<button class="btn ghost" data-act="dunno">I don\'t know</button>'}</div>`;
     }
     view.innerHTML = `<div class="session">
       <div class="session-top"><button class="btn ghost" data-act="quit" title="Leave (Esc twice)">${cross}<span class="sr">Leave</span></button>
         <div class="title">${esc(s.title)}</div><div class="progress"><i style="width:${pct(pos - 1, total)}%"></i></div>
-        <div class="session-stats"><span><b>${Math.min(pos, total)}</b>/${total}</span><span><b>${right}</b> right</span>${s.mode === 'quiz' ? `<span id="clock">${dur(Date.now() - s.start)}</span>` : ''}</div></div>
+        <div class="session-stats"><span><b>${Math.min(pos, total)}</b>/${total}</span><span id="right-count"><b>${right}</b> right</span>${s.mode === 'quiz' ? `<span id="clock">${dur(Date.now() - s.start)}</span>` : ''}</div></div>
       <div id="qa">${body}</div><div id="fb"></div></div>`;
     clearInterval(sessionTick);
     if (s.mode === 'quiz') sessionTick = setInterval(() => { const el = $('#clock'); if (el) el.textContent = dur(Date.now() - s.start); }, 1000);
@@ -489,7 +611,7 @@
     }
     // Load the next question's flags now so it appears instantly.
     const nx = s.queue[s.i + 1];
-    if (nx) for (const code of nx.choices || [nx.code]) new Image().src = `flags/${code}.svg`;
+    if (nx) for (const id of nx.choices || [nx.code]) new Image().src = `flags/${d.country(id)}.svg`;
 
     keyHandler = e => {
       if (e.key === 'Escape') { e.preventDefault(); return quit(); }
@@ -504,63 +626,62 @@
   }
   let quitAt = 0;
   function quit() {
-    if (Date.now() - quitAt < 2000 || session.log.length === 0) { const back = session.back; endSession(); return go(back); }
+    if (Date.now() - quitAt < 2000 || session.log.length === 0) { $('#toast').classList.remove('show'); const back = session.back; endSession(); return go(back); }
     quitAt = Date.now(); toast('Press Esc again to leave. Answers so far are saved.');
   }
-  function settle(ok, given) {
-    const s = session, q = s.queue[s.i];
+
+  // otherHTML: a chip for what a wrong answer actually was, shown next to the right one.
+  function settle(ok, said, otherHTML) {
+    const s = session, d = deck(), q = s.queue[s.i];
     s.answered = true;
     answer(q.code, ok);
-    s.log.push({ code: q.code, kind: q.kind, ok, given, retry: !!q.retry });
-    if (!ok && s.requeue) {
-      const again = { ...q, retry: true, choices: q.choices && L.shuffle(q.choices) };
-      s.queue.splice(Math.min(s.i + 3, s.queue.length), 0, again);
-    }
-    const c = C(q.code), g = given && C(given) && given !== q.code ? C(given) : null;
-    const note = S.notes[q.code] ? `<div class="note-view" style="margin-top:6px">${esc(S.notes[q.code])}</div>` : '';
+    s.log.push({ code: q.code, kind: q.kind, ok, said: said || null, retry: !!q.retry });
+    if (!ok && s.requeue) s.queue.splice(Math.min(s.i + 3, s.queue.length), 0, { ...q, retry: true, choices: q.choices && L.shuffle(q.choices) });
+    const note = DS().notes[q.code] ? `<div class="note-view" style="margin-top:6px">${esc(DS().notes[q.code])}</div>` : '';
+    const tip = d.tip(q.code);
     $('#fb').innerHTML = `<div class="feedback ${ok ? 'good' : 'bad'}"><span class="icon">${ok ? check : cross}</span><div class="body">
-      <div><span class="verdict">${ok ? 'Correct' : 'Not quite'}</span> · <b>${esc(c.name)}</b> <span class="faint small">${esc(c.capital)}</span></div>
-      <div class="tip">${esc(c.tip)}</div>${note}
-      ${g ? `<div class="confused"><div>${flag(q.code, 54, 34)}${esc(c.name)}</div><span class="faint small">vs your answer</span><div>${flag(g.code, 54, 34)}${esc(g.name)}</div></div>` : ''}
+      <div><span class="verdict">${ok ? 'Correct' : 'Not quite'}</span> · ${d.result(q.code)}</div>
+      ${tip ? `<div class="tip">${esc(tip)}</div>` : ''}${note}
+      ${otherHTML ? `<div class="confused"><div>${d.chip(q.code)}</div><span class="faint small">vs your answer</span><div>${otherHTML}</div></div>` : ''}
       </div></div>
       <div class="feedback-actions"><button class="btn ${ok ? '' : 'primary'}" data-act="next">${s.i + 1 >= s.queue.length ? 'See results' : 'Next'} <span class="kbd">Enter</span></button></div>`;
-    const bar = $('.session-stats'); if (bar) bar.children[1].innerHTML = `<b>${s.log.filter(x => !x.retry && x.ok).length}</b> right`;
+    const rc = $('#right-count'); if (rc) rc.innerHTML = `<b>${s.log.filter(x => !x.retry && x.ok).length}</b> right`;
     // Right answers move on by themselves; misses wait so you can look.
     if (ok) s.timer = setTimeout(advance, q.kind === 'card' ? 1100 : 950);
   }
-  function pick(code) {
-    const s = session, q = s.queue[s.i];
+  function pick(id) {
+    const s = session, d = deck(), q = s.queue[s.i];
     if (s.answered) return;
-    const ok = code === q.code;
+    const ok = id === q.code;
     $('#qa').classList.add('answered');
     document.querySelectorAll('.choice').forEach(b => {
       const o = b.dataset.arg;
-      b.classList.add(o === q.code ? 'correct' : o === code ? 'wrong' : 'dim');
-      if (q.kind === 'flag') b.insertAdjacentHTML('beforeend', `<span class="reveal-name">${esc(C(o).name)}</span>`);
+      b.classList.add(o === q.code ? 'correct' : o === id ? 'wrong' : 'dim');
+      if (d.flagGrid && q.kind === 'flag') b.insertAdjacentHTML('beforeend', `<span class="reveal-name">${esc(C(o).name)}</span>`);
     });
-    settle(ok, code);
+    // A wrong city pick on 'which country' was a country, not the city it stands for.
+    settle(ok, d.said(id, q.kind), ok ? null : d.id === 'cities' && q.kind === 'name' ? countryChip(CITY(id).country) : d.chip(id));
   }
   function submitTyped(text) {
-    const s = session, q = s.queue[s.i];
-    const ok = L.matches(text, q.code);
+    const s = session, d = deck(), q = s.queue[s.i];
+    const ok = d.match(text, q.code);
     const input = $('#type-in');
     input.disabled = true; input.classList.add(ok ? 'correct' : 'wrong');
     if (!ok) input.parentElement.classList.add('shake');
-    // If the text was clearly some other country, show that flag next to the right one.
-    const other = ok ? null : ALL.find(c => c !== q.code && L.matches(text, c));
+    // If the text was clearly something else in the deck, show that next to the right answer.
+    const other = ok ? null : d.find(text);
     document.querySelectorAll('.feedback-actions [data-act="reveal"], .feedback-actions [data-act="dunno"]').forEach(b => b.remove());
-    settle(ok, other);
+    settle(ok, text.trim().slice(0, 60), other ? d.otherChip(other) : null);
   }
   function reveal() {
-    const s = session, q = s.queue[s.i];
+    const s = session, d = deck(), q = s.queue[s.i];
     if (s.answered || s.revealed) return;
     s.revealed = true;
-    const c = C(q.code), input = $('#type-in');
+    const input = $('#type-in'), tip = d.tip(q.code);
     input.disabled = true; input.blur();
     $('.feedback-actions').innerHTML = '';
     $('#fb').innerHTML = `<div class="feedback"><div class="body" style="text-align:center;align-items:center">
-        <div style="font-size:24px;font-weight:750">${esc(c.name)}</div><div class="faint small">${esc(c.capital)} · ${esc(c.subregionName)}</div>
-        <div class="tip">${esc(c.tip)}</div>${S.notes[q.code] ? `<div class="note-view">${esc(S.notes[q.code])}</div>` : ''}</div></div>
+        ${d.reveal(q.code)}${tip ? `<div class="tip">${esc(tip)}</div>` : ''}${DS().notes[q.code] ? `<div class="note-view">${esc(DS().notes[q.code])}</div>` : ''}</div></div>
       <div class="feedback-actions"><button class="btn" data-act="grade" data-arg="0">Missed it <span class="kbd">1</span></button>
         <button class="btn primary" data-act="grade" data-arg="1">Got it <span class="kbd">2</span></button></div>`;
   }
@@ -570,7 +691,7 @@
     s.answered = true;
     const q = s.queue[s.i];
     answer(q.code, ok);
-    s.log.push({ code: q.code, kind: q.kind, ok, retry: !!q.retry });
+    s.log.push({ code: q.code, kind: q.kind, ok, said: null, retry: !!q.retry });
     if (!ok) s.queue.splice(Math.min(s.i + 3, s.queue.length), 0, { ...q, retry: true });
     advance();
   }
@@ -589,33 +710,30 @@
     s.done = true; s.ms = Date.now() - s.start;
     const firsts = s.log.filter(x => !x.retry);
     s.correct = firsts.filter(x => x.ok).length; s.total = firsts.length;
-    s.misses = firsts.filter(x => !x.ok).map(x => ({ code: x.code, given: x.given || null }));
+    s.misses = firsts.filter(x => !x.ok).map(x => ({ code: x.code, said: x.said }));
     if (s.mode === 'quiz') {
-      const key = qKey(s.cfg);
-      const prior = S.quizzes.filter(x => x.key === key);
-      s.best = prior.length > 0 && prior.every(x => s.correct / s.total > x.correct / x.total || (s.correct / s.total === x.correct / x.total && s.ms < x.ms));
-      S.quizzes.push({ ts: Date.now(), label: s.title, kind: s.cfg.kind, key, total: s.total, correct: s.correct, ms: s.ms, misses: s.misses });
-      if (S.quizzes.length > 1000) S.quizzes = S.quizzes.slice(-1000);
+      const key = qKey(s.cfg), prior = DS().quizzes.filter(x => x.key === key), score = s.correct / s.total;
+      s.best = prior.length > 0 && prior.every(x => score > x.correct / x.total || (score === x.correct / x.total && s.ms < x.ms));
+      DS().quizzes.push({ ts: Date.now(), label: s.title, kind: s.cfg.kind, key, total: s.total, correct: s.correct, ms: s.ms, misses: s.misses });
+      if (DS().quizzes.length > 1000) DS().quizzes = DS().quizzes.slice(-1000);
     }
-    if (s.mode === 'lesson') S.lessons[s.lesson] = { done: Date.now(), acc: pct(s.correct, s.total) };
+    if (s.mode === 'lesson') DS().lessons[s.lesson] = { done: Date.now(), acc: pct(s.correct, s.total) };
     save();
     go('#/results');
   }
 
   function resultsView() {
     const s = session;
-    if (!s || !s.done) return go('#/');
-    const p = pct(s.correct, s.total), R = 56, circ = 2 * Math.PI * R;
+    if (!s || !s.done || s.deck !== deck().id) return go('#/');
+    const d = deck(), p = pct(s.correct, s.total), R = 56, circ = 2 * Math.PI * R;
     const headline = p === 100 ? 'Perfect run' : p >= 90 ? 'Excellent' : p >= 75 ? 'Solid work' : p >= 50 ? 'Getting there' : 'Keep at it';
     const uniqMiss = [...new Map(s.misses.map(m => [m.code, m])).values()];
     const l = s.lesson && lessonById(s.lesson), nl = l && nextLesson();
     const title = { quiz: headline, lesson: `${l ? esc(l.title) : 'Lesson'} complete`, review: 'Review done', practice: 'Practice done' }[s.mode];
-    const sub = {
-      quiz: s.mode === 'quiz' && `${esc(s.title)} · ${KIND[s.cfg.kind][0]}${s.best ? ' · <b style="color:var(--good)">New personal best</b>' : ''}`,
-      lesson: 'These flags are now in your review schedule and will come back tomorrow.',
-      review: `${plural(new Set(s.log.map(x => x.code)).size, 'flag')} reviewed. Misses come back sooner.`,
-      practice: 'Practised flags will come back in your reviews.',
-    }[s.mode];
+    const sub = s.mode === 'quiz' ? `${esc(s.title)} · ${d.name} · ${kindName(d, s.cfg.kind)}${s.best ? ' · <b style="color:var(--good)">New personal best</b>' : ''}`
+      : s.mode === 'lesson' ? `These ${d.many} are now in your review schedule and will come back tomorrow.`
+      : s.mode === 'review' ? `${plural(new Set(s.log.map(x => x.code)).size, d.one, d.many)} reviewed. Misses come back sooner.`
+      : `Practised ${d.many} will come back in your reviews.`;
     let buttons;
     if (s.mode === 'quiz') buttons = `${uniqMiss.length ? '<button class="btn primary" data-act="retry-miss">Retry the ones I missed</button>' : ''}
       <button class="btn ${uniqMiss.length ? '' : 'primary'}" data-act="again">Same quiz again</button><a class="btn ghost" href="#/quiz">New quiz</a>`;
@@ -634,107 +752,108 @@
             <div><div class="faint small">Per question</div><b class="num" style="font-size:20px">${(s.ms / 1000 / Math.max(1, s.log.length)).toFixed(1)}s</b></div></div>
           <div class="row wrap">${buttons}</div></div>
       </div>
-      ${uniqMiss.length ? `<div class="section"><div class="section-head"><h2>Missed</h2><span class="muted small">${plural(uniqMiss.length, 'flag')}</span></div>
-        <div class="miss-list">${uniqMiss.map(m => `<div class="card miss" data-act="detail" data-arg="${m.code}" data-list="${uniqMiss.map(x => x.code).join(',')}">${flag(m.code, 72, 46)}
-          <div><div class="name">${esc(C(m.code).name)}</div>${m.given && C(m.given) ? `<div class="given">You said ${esc(C(m.given).name)}</div>` : '<div class="given">Not answered</div>'}</div></div>`).join('')}</div></div>` : ''}
+      ${uniqMiss.length ? `<div class="section"><div class="section-head"><h2>Missed</h2><span class="muted small">${plural(uniqMiss.length, d.one, d.many)}</span></div>
+        <div class="miss-list">${uniqMiss.map(m => `<div class="card miss" data-act="detail" data-arg="${m.code}" data-list="${uniqMiss.map(x => x.code).join(',')}">
+          ${d.id === 'cities' ? flag(d.country(m.code), 56, 36) : flag(m.code, 72, 46)}
+          <div><div class="name">${esc(d.title(m.code))}</div>${d.id !== 'flags' ? `<div class="small muted">${esc(d.id === 'capitals' ? C(m.code).name : C(d.country(m.code)).name)}</div>` : ''}
+          <div class="given">${m.said ? `You said ${esc(m.said)}` : 'Not answered'}</div></div></div>`).join('')}</div></div>` : ''}
       <div class="section"><div class="section-head"><h2>Where these stand</h2>${legend(shownCodes)}</div>
-        <div class="tiles" style="--tile:120px">${shownCodes.map(c => tile(c, shownCodes)).join('')}</div></div>
+        <div class="tiles" style="--tile:${d.id === 'flags' ? 120 : 140}px">${shownCodes.map(c => tile(c, shownCodes)).join('')}</div></div>
     </div>`;
     Object.assign(actions, {
-      'retry-miss': () => startSession({ ...s, i: 0, log: [], start: Date.now(), done: false, best: false, title: `${s.cfg ? scopeLabel(s.cfg) : s.title} (missed)`,
-        queue: L.buildQuiz(uniqMiss.map(m => m.code), s.cfg.kind, uniqMiss.length), cfg: { ...s.cfg, scope: 'countries', custom: uniqMiss.map(m => m.code), length: 'all' } }),
+      'retry-miss': () => startQuiz({ ...s.cfg, scope: 'items', items: uniqMiss.map(m => m.code), label: `${s.title} (missed)`, length: 'all' }, false),
       again: () => startQuiz(s.cfg, false),
-      'quiz-lesson': () => startQuiz({ ...quizCfg(), scope: 'countries', custom: l.codes, length: 'all', kind: 'mixed' }, false),
+      'quiz-lesson': () => startQuiz({ ...quizCfg(), scope: 'items', items: l.codes, label: l.title, length: 'all', kind: 'mixed' }, false),
     });
     const shownAt = Date.now();
-    keyHandler = e => { if (e.key === 'Enter' && Date.now() - shownAt > 700 && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { const b = view.querySelector('.results-hero .btn.primary'); if (b) { e.preventDefault(); b.click(); } } };
+    keyHandler = e => { if (e.key === 'Enter' && Date.now() - shownAt > 700 && !['BUTTON', 'A'].includes(e.target.tagName)) { const b = view.querySelector('.results-hero .btn.primary'); if (b) { e.preventDefault(); b.click(); } } };
   }
 
   // ---------- browse ----------
   const B = { mode: 'area', q: '', cont: '', hide: false, revealed: new Set() };
-  function tile(code, list) {
-    const c = C(code), l = levelOf(code), hidden = B.hide && !B.revealed.has(code) && location.hash.startsWith('#/browse');
-    return `<button class="tile" data-act="tile" data-arg="${code}" data-list="${list.join(',')}" ${hidden ? 'data-hidden="1"' : ''}>
-      <i class="dot m-${l.id}" data-tip="${l.name}"></i><span class="fbox" style="height:72px">${flag(code, 116, 72, '', hidden ? 'Hidden flag' : `Flag of ${c.name}`)}</span>
-      <span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(c.name)}</span></button>`;
+  function tile(id, list) {
+    const d = deck(), l = levelOf(id), hidden = B.hide && !B.revealed.has(id) && location.hash.startsWith('#/browse');
+    return `<button class="tile" data-act="tile" data-arg="${id}" data-list="${list.join(',')}" ${hidden ? 'data-hidden="1"' : ''}>
+      <i class="dot m-${l.id}" data-tip="${l.name}"></i>${d.tile(id, hidden)}</button>`;
   }
   function browse(mode) {
+    const d = deck();
     if (mode) B.mode = mode;
+    const hideLabel = `Hide ${{ flags: 'names', capitals: 'capitals', cities: 'countries' }[d.id]}`;
     view.innerHTML = `
-      <div class="page-head"><div><h1>Browse</h1><p>Every flag, labeled. Turn on <b>Hide names</b> to test yourself as you scroll.</p></div>
-        <div class="seg">${[['area', 'By area'], ['country', 'By country'], ['all', 'All flags']].map(([id, t]) => `<button class="${B.mode === id ? 'on' : ''}" data-act="b-mode" data-arg="${id}">${t}</button>`).join('')}</div></div>
+      <div class="page-head"><div><h1>Browse ${d.many}</h1><p>Every ${d.one}, labeled. Turn on <b>${hideLabel}</b> to test yourself as you scroll.</p></div>
+        <div class="seg">${[['area', 'By area'], ['country', 'By country'], ['all', `All ${d.many}`]].map(([id, t]) => `<button class="${B.mode === id ? 'on' : ''}" data-act="b-mode" data-arg="${id}">${t}</button>`).join('')}</div></div>
       <div class="toolbar">
-        <div class="search">${searchIcon}<input class="input" id="b-q" placeholder="Search by country, capital or region  ( / )" value="${esc(B.q)}"></div>
+        <div class="search">${searchIcon}<input class="input" id="b-q" placeholder="Search by ${d.id === 'cities' ? 'city, country' : 'country, capital'} or region  ( / )" value="${esc(B.q)}"></div>
         <div class="chips">${['', ...D.CONTINENTS].map(cn => `<button class="chip ${B.cont === cn ? 'on' : ''}" data-act="b-cont" data-arg="${cn}">${cn || 'All'}</button>`).join('')}</div>
-        <label class="toggle"><input type="checkbox" id="b-hide" ${B.hide ? 'checked' : ''}>Hide names</label>
+        <label class="toggle"><input type="checkbox" id="b-hide" ${B.hide ? 'checked' : ''}>${hideLabel}</label>
       </div>
       <div id="b-list"></div>`;
     const input = $('#b-q');
     input.addEventListener('input', () => { B.q = input.value; drawBrowse(); });
     $('#b-hide').addEventListener('change', e => { B.hide = e.target.checked; B.revealed.clear(); drawBrowse(); });
-    Object.assign(actions, {
-      'b-mode': m => { B.mode = m; browse(); },
-      'b-cont': cn => { B.cont = cn; browse(); },
-    });
-    keyHandler = e => { if (e.key === '/' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); input.focus(); } };
+    Object.assign(actions, { 'b-mode': m => { B.mode = m; browse(); }, 'b-cont': cn => { B.cont = cn; browse(); } });
+    keyHandler = e => { if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) { e.preventDefault(); input.focus(); } };
     drawBrowse();
     if (B.q) { input.focus(); input.setSelectionRange(B.q.length, B.q.length); }
   }
   function drawBrowse() {
-    const f = L.norm(B.q);
-    const shown = D.COUNTRIES.filter(c => (!B.cont || c.continent === B.cont) &&
-      (!f || L.norm([c.name, c.capital, c.subregionName, c.continent, ...c.aliases].join(' ')).includes(f)));
-    const az = shown.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const d = deck(), f = L.norm(B.q);
+    const shown = d.items.filter(id => { const c = info(d, id); return (!B.cont || c.continent === B.cont) &&
+      (!f || L.norm([...d.search(id), c.subregionName, c.continent].join(' ')).includes(f)); });
+    const az = shown.slice().sort((a, b) => d.sortKey(a).localeCompare(d.sortKey(b)));
     const el = $('#b-list');
-    if (!shown.length) { el.innerHTML = '<div class="empty card">No flags match that search.</div>'; return; }
+    if (!shown.length) { el.innerHTML = `<div class="empty card">No ${d.many} match that search.</div>`; return; }
     if (B.mode === 'all') {
-      el.innerHTML = `<div class="muted small" style="margin-bottom:12px">${plural(az.length, 'flag')}, A to Z</div><div class="tiles">${az.map(c => tile(c.code, az.map(x => x.code))).join('')}</div>`;
+      el.innerHTML = `<div class="muted small" style="margin-bottom:12px">${plural(az.length, d.one, d.many)}, A to Z</div><div class="tiles" style="--tile:${d.id === 'flags' ? 150 : 160}px">${az.map(id => tile(id, az)).join('')}</div>`;
     } else if (B.mode === 'country') {
-      let letter = '';
-      const list = az.map(x => x.code).join(',');
-      el.innerHTML = `<div class="card" style="padding:6px 8px"><table class="table"><thead><tr><th style="width:84px">Flag</th><th>Country</th><th>Capital</th><th>Region</th><th>Progress</th></tr></thead><tbody>${az.map(c => {
-        const head = c.name[0] !== letter ? (letter = c.name[0], `<tr class="letter"><td colspan="5">${letter}</td></tr>`) : '';
-        const r = S.cards[c.code], hidden = B.hide && !B.revealed.has(c.code);
-        return `${head}<tr class="click" data-act="tile" data-arg="${c.code}" data-list="${list}" ${hidden ? 'data-hidden="1"' : ''}><td>${flag(c.code, 60, 36)}</td>
-          <td><b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(c.name)}</b></td><td class="muted">${hidden ? '' : esc(c.capital)}</td><td class="muted small">${esc(c.subregionName)}</td>
-          <td>${levelPill(c.code)}${r && r.seen ? ` <span class="faint small num">${r.right}/${r.seen}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+      const t = typeof d.table === 'function' ? d.table(B.hide) : d.table, rows = t.order ? shown.slice().sort(t.order) : az;
+      let group = '';
+      const list = rows.join(',');
+      el.innerHTML = `<div class="card" style="padding:6px 8px"><table class="table"><thead><tr>${t.cols.map((c, i) => `<th ${i === 0 ? `style="width:${d.id === 'cities' ? 220 : 84}px"` : ''}>${c}</th>`).join('')}<th>Progress</th></tr></thead><tbody>${rows.map(id => {
+        const g = t.group(id);
+        const head = g !== group ? (group = g, `<tr class="letter"><td colspan="${t.cols.length + 1}">${t.groupFlag ? `<span class="row" style="gap:8px">${mini(t.groupFlag(id))}${esc(g)}</span>` : esc(g)}</td></tr>`) : '';
+        const r = DS().cards[id], hidden = B.hide && !B.revealed.has(id);
+        return `${head}<tr class="click" data-act="tile" data-arg="${id}" data-list="${list}" ${hidden ? 'data-hidden="1"' : ''}>${t.cells(id, hidden).map(c => `<td>${c}</td>`).join('')}
+          <td>${levelPill(id)}${r && r.seen ? ` <span class="faint small num">${r.right}/${r.seen}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
     } else {
-      el.innerHTML = D.CONTINENTS.filter(cn => shown.some(c => c.continent === cn)).map(cn => {
-        const cc = shown.filter(c => c.continent === cn);
-        const all = ALL.filter(c => C(c).continent === cn);
-        return `<div class="area"><div class="section-head"><h2>${cn}</h2><span class="muted small">${plural(cc.length, 'flag')}</span></div>${mbar(all, 6)}
-          ${D.SUBREGIONS.filter(s => s.continent === cn && cc.some(c => c.subregion === s.id)).map(s => {
-            const sc = cc.filter(c => c.subregion === s.id).map(c => c.code);
-            return `<h3>${esc(s.name)}</h3><div class="tiles">${sc.map(code => tile(code, shown.map(x => x.code))).join('')}</div>`; }).join('')}</div>`;
+      el.innerHTML = D.CONTINENTS.filter(cn => shown.some(id => info(d, id).continent === cn)).map(cn => {
+        const cc = shown.filter(id => info(d, id).continent === cn);
+        const all = d.items.filter(id => info(d, id).continent === cn);
+        return `<div class="area"><div class="section-head"><h2>${cn}</h2><span class="muted small">${plural(cc.length, d.one, d.many)}</span></div>${mbar(all, 6)}
+          ${D.SUBREGIONS.filter(s => s.continent === cn && cc.some(id => info(d, id).subregion === s.id)).map(s => {
+            const sc = cc.filter(id => info(d, id).subregion === s.id);
+            return `<h3>${esc(s.name)}</h3><div class="tiles" style="--tile:${d.id === 'flags' ? 150 : 160}px">${sc.map(id => tile(id, shown)).join('')}</div>`; }).join('')}</div>`;
       }).join('');
     }
   }
 
   // ---------- detail sheet ----------
   let sheet = null;
-  function openDetail(code, list) {
-    sheet = { code, list: list && list.length ? list : [code] };
+  function openDetail(id, list) {
+    sheet = { code: id, list: list && list.length ? list : [id] };
     drawDetail();
   }
   function drawDetail() {
-    const { code, list } = sheet, c = C(code), r = S.cards[code], i = list.indexOf(code);
-    const looks = D.LOOKS[code] || [], groups = D.GROUPS.filter(g => g.codes.includes(code));
+    const d = deck(), { code, list } = sheet, r = DS().cards[code], i = list.indexOf(code);
+    if (!d.valid[code]) return closeModal();
+    const looks = d.looks[code] || [], groups = d.groups.filter(g => g.codes.includes(code)), tip = d.tip(code), extra = d.extra(code);
     const m = $('#modal');
     m.hidden = false;
-    m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(c.name)}">
-      <div class="sheet-flag">${flag(code, 380, 210, 'lg', `Flag of ${c.name}`)}
+    m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(d.title(code))}">
+      <div class="sheet-flag">${d.hero(code, 380, 210)}
         ${list.length > 1 ? `<button class="sheet-nav prev" data-act="d-step" data-arg="-1" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button class="sheet-nav next" data-act="d-step" data-arg="1" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}
         <button class="btn ghost sheet-close" data-act="close" aria-label="Close">${cross}</button></div>
       <div class="sheet-body">
-        <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>${esc(c.name)}</h1><p class="muted" style="margin-top:4px">${esc(c.subregionName)} · ${c.continent}</p></div>${levelPill(code)}</div>
-        <p style="font-size:16px">${esc(c.tip)}</p>
-        <div class="facts"><div><span>Capital</span><b>${esc(c.capital)}</b></div>
+        <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>${esc(d.title(code))}</h1><p class="muted" style="margin-top:4px">${esc(d.subtitle(code))}</p></div>${levelPill(code)}</div>
+        ${tip ? `<p style="font-size:16px">${esc(tip)}</p>` : ''}${extra ? `<p class="muted small">${esc(extra)}</p>` : ''}
+        <div class="facts"><div><span>${d.facts(code)[0][0]}</span><b>${esc(d.facts(code)[0][1])}</b></div>
           <div><span>Your answers</span><b class="num">${r && r.seen ? `${r.right} of ${r.seen} right` : 'None yet'}</b></div>
           <div><span>Next review</span><b>${r && r.box ? until(r.due) : 'Not started'}</b></div></div>
         ${r && r.hist ? `<div><div class="small faint" style="margin-bottom:6px">Last ${r.hist.length} answers, oldest first · last seen ${ago(r.last)}</div><div class="row" style="gap:4px">${r.hist.split('').map(x => `<i style="width:14px;height:14px;border-radius:3px;background:${x === '1' ? 'var(--good)' : 'var(--bad)'}" data-tip="${x === '1' ? 'Right' : 'Missed'}"></i>`).join('')}</div></div>` : ''}
-        ${looks.length ? `<div><div class="small faint" style="margin-bottom:8px">Looks like</div><div class="lookalikes" style="justify-content:flex-start">${looks.map(o => `<button data-act="d-go" data-arg="${o}">${flag(o, 72, 44)}<span>${esc(C(o).name)}</span></button>`).join('')}</div></div>` : ''}
-        <div class="note-box" style="max-width:none"><label for="d-note">Your memory hook</label><textarea id="d-note" class="input" rows="2" placeholder="Anything that helps you remember it">${esc(S.notes[code] || '')}</textarea></div>
+        ${looks.length ? `<div><div class="small faint" style="margin-bottom:8px">Easy to mix up with</div><div class="lookalikes" style="justify-content:flex-start">${looks.map(o => `<button data-act="d-go" data-arg="${o}">${d.look(o)}</button>`).join('')}</div></div>` : ''}
+        <div class="note-box" style="max-width:none"><label for="d-note">Your memory hook</label><textarea id="d-note" class="input" rows="2" placeholder="Anything that helps you remember it">${esc(DS().notes[code] || '')}</textarea></div>
         ${groups.length ? `<div class="row wrap">${groups.map(g => `<a class="btn" href="#/group/${g.id}">Compare: ${esc(g.title)}</a>`).join('')}</div>` : ''}
         ${list.length > 1 ? `<div class="faint small" style="text-align:center">${i + 1} of ${list.length} · use the arrow keys</div>` : ''}
       </div></div>`;
@@ -743,53 +862,54 @@
   function closeModal() { const m = $('#modal'); if (!m.hidden) { m.hidden = true; m.innerHTML = ''; sheet = null; } }
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   let noteTimer;
-  function setNote(code, text) {
+  function setNote(id, text) {
+    const notes = DS().notes;
     clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { if (text.trim()) S.notes[code] = text; else delete S.notes[code]; save(); }, 300);
+    noteTimer = setTimeout(() => { if (text.trim()) notes[id] = text; else delete notes[id]; save(); }, 300);
   }
 
   // ---------- progress ----------
   let wallFilter = '', histAll = false;
   function progress() {
-    const cards = Object.values(S.cards), seen = cards.reduce((a, r) => a + r.seen, 0), right = cards.reduce((a, r) => a + r.right, 0);
-    const n = counts(ALL), now = Date.now();
-    const qs = S.quizzes.slice().sort((a, b) => b.ts - a.ts);
+    const d = deck(), cards = Object.values(DS().cards), seen = cards.reduce((a, r) => a + r.seen, 0), right = cards.reduce((a, r) => a + r.right, 0);
+    const n = counts(d.items), N = d.items.length, now = Date.now(), quizzes = DS().quizzes;
+    const qs = quizzes.slice().sort((a, b) => b.ts - a.ts);
     view.innerHTML = `
-      <div class="page-head"><div><h1>Progress</h1><p>Which flags you know, how your quizzes went, and when you practised.</p></div></div>
+      <div class="page-head"><div><h1>Progress: ${d.many}</h1><p>Which ${d.many} you know, how your quizzes went, and when you practised.</p></div></div>
       <div class="grid g4">
-        <div class="card stat"><div class="label">Known or mastered</div><div class="value num">${n.known + n.mastered}<small>/ 197</small></div><div class="sub">${n.mastered} mastered</div></div>
+        <div class="card stat"><div class="label">Known or mastered</div><div class="value num">${n.known + n.mastered}<small>/ ${N}</small></div><div class="sub">${n.mastered} mastered</div></div>
         <div class="card stat"><div class="label">Answers</div><div class="value num">${seen.toLocaleString()}</div><div class="sub">${pct(right, seen)}% right overall</div></div>
-        <div class="card stat"><div class="label">Quizzes taken</div><div class="value num">${S.quizzes.length}</div><div class="sub">${S.quizzes.length ? `${pct(S.quizzes.reduce((a, q) => a + q.correct, 0), S.quizzes.reduce((a, q) => a + q.total, 0))}% average` : 'None yet'}</div></div>
-        <div class="card stat"><div class="label">Lessons done</div><div class="value num">${Object.keys(S.lessons).length}<small>/ ${L.LESSONS.length}</small></div><div class="meter"><i style="width:${pct(Object.keys(S.lessons).length, L.LESSONS.length)}%"></i></div></div>
+        <div class="card stat"><div class="label">Quizzes taken</div><div class="value num">${quizzes.length}</div><div class="sub">${quizzes.length ? `${pct(quizzes.reduce((a, q) => a + q.correct, 0), quizzes.reduce((a, q) => a + q.total, 0))}% average` : 'None yet'}</div></div>
+        <div class="card stat"><div class="label">Lessons done</div><div class="value num">${Object.keys(DS().lessons).length}<small>/ ${d.lessons.length}</small></div><div class="meter"><i style="width:${pct(Object.keys(DS().lessons).length, d.lessons.length)}%"></i></div></div>
       </div>
 
       <div class="card section">
-        <div class="card-head"><h2>Every flag</h2>${legend(ALL)}</div>
-        ${mbar(ALL, 12)}
+        <div class="card-head"><h2>Every ${d.one}</h2>${legend(d.items)}</div>
+        ${mbar(d.items, 12)}
         <div class="chips" style="margin:18px 0 16px">${[['', 'All'], ...L.LEVELS.map(l => [l.id, l.name])].map(([id, t]) => `<button class="chip ${wallFilter === id ? 'on' : ''}" data-act="wall" data-arg="${id}">${t}</button>`).join('')}</div>
-        ${D.CONTINENTS.map(cn => { const codes = ALL.filter(c => C(c).continent === cn); return `<div style="margin-top:14px"><div class="small faint" style="margin-bottom:8px;font-weight:650">${cn}</div><div class="wall">${codes.map(c => {
-          const l = levelOf(c), r = S.cards[c];
-          return `<button class="${wallFilter && l.id !== wallFilter ? 'faded' : ''}" data-act="detail" data-arg="${c}" data-list="${codes.join(',')}" data-tip="<b>${esc(C(c).name)}</b><br>${l.name}${r && r.seen ? ` · ${r.right}/${r.seen} right` : ''}">${flag(c, 46, 30)}<i class="m-${l.id}"></i></button>`; }).join('')}</div></div>`; }).join('')}
+        ${D.CONTINENTS.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); return `<div style="margin-top:14px"><div class="small faint" style="margin-bottom:8px;font-weight:650">${cn}</div><div class="wall ${d.id === 'cities' ? 'text' : ''}">${ids.map(id => {
+          const l = levelOf(id), r = DS().cards[id];
+          return `<button class="${wallFilter && l.id !== wallFilter ? 'faded' : ''}" data-act="detail" data-arg="${id}" data-list="${ids.join(',')}" data-tip="<b>${esc(d.title(id))}</b>${d.id !== 'flags' ? ` · ${esc(info(d, id).name)}` : ''}<br>${l.name}${r && r.seen ? ` · ${r.right}/${r.seen} right` : ''}">${d.wall(id)}<i class="m-${l.id}"></i></button>`; }).join('')}</div></div>`; }).join('')}
       </div>
 
       <div class="grid g2 section">
         <div class="card"><div class="card-head"><h2>By region</h2><span class="small faint">known or mastered</span></div>
-          ${D.SUBREGIONS.map(s => { const codes = ALL.filter(c => C(c).subregion === s.id), k = counts(codes);
-            return `<div class="continent-row" style="grid-template-columns:170px 1fr 52px"><span class="small">${esc(s.name)}</span>${mbar(codes, 8)}<span class="n num">${k.known + k.mastered}/${codes.length}</span></div>`; }).join('')}
+          ${D.SUBREGIONS.map(s => { const ids = d.items.filter(id => info(d, id).subregion === s.id); if (!ids.length) return ''; const k = counts(ids);
+            return `<div class="continent-row" style="grid-template-columns:170px 1fr 52px"><span class="small">${esc(s.name)}</span>${mbar(ids, 8)}<span class="n num">${k.known + k.mastered}/${ids.length}</span></div>`; }).join('')}
         </div>
         <div class="stack">
-          <div class="card"><div class="card-head"><h2>Activity</h2><span class="small faint">answers per day, last 20 weeks</span></div>${heatmap(now)}</div>
-          <div class="card"><div class="card-head"><h2>Quiz scores</h2><span class="small faint">${S.quizzes.length > 40 ? 'last 40, ' : ''}first-try accuracy</span></div>
-            ${S.quizzes.length >= 2 ? lineChart(S.quizzes.slice().sort((a, b) => a.ts - b.ts).slice(-40)) : '<div class="empty">Take two or more quizzes to see your trend.</div>'}</div>
+          <div class="card"><div class="card-head"><h2>Activity</h2><span class="small faint">answers per day across all modes, last 20 weeks</span></div>${heatmap(now)}</div>
+          <div class="card"><div class="card-head"><h2>Quiz scores</h2><span class="small faint">${quizzes.length > 40 ? 'last 40, ' : ''}first-try accuracy</span></div>
+            ${quizzes.length >= 2 ? lineChart(quizzes.slice().sort((a, b) => a.ts - b.ts).slice(-40)) : '<div class="empty">Take two or more quizzes to see your trend.</div>'}</div>
         </div>
       </div>
 
-      <div class="card section"><div class="card-head"><h2>Quiz history</h2><span class="small faint">${plural(S.quizzes.length, 'attempt')}</span></div>
+      <div class="card section"><div class="card-head"><h2>Quiz history</h2><span class="small faint">${plural(quizzes.length, 'attempt')}</span></div>
         ${qs.length ? `<table class="table history"><thead><tr><th>When</th><th>Quiz</th><th>Score</th><th>Time</th><th>Missed</th></tr></thead><tbody>
           ${(histAll ? qs : qs.slice(0, 15)).map(q => `<tr><td class="small muted" style="white-space:nowrap">${new Date(q.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${new Date(q.ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</td>
-            <td><div>${esc(q.label)}</div><div class="small faint">${KIND[q.kind][0]}</div></td>
+            <td><div>${esc(q.label)}</div><div class="small faint">${kindName(d, q.kind)}</div></td>
             <td style="white-space:nowrap"><span class="score">${q.correct}/${q.total}</span> <span class="faint small num">${pct(q.correct, q.total)}%</span></td><td class="num muted">${dur(q.ms)}</td>
-            <td class="misses"><div class="mini-flags">${q.misses.slice(0, 10).map(m => `<button style="background:none;border:0;padding:0;cursor:pointer" data-act="detail" data-arg="${m.code}" data-list="${q.misses.map(x => x.code).join(',')}" data-tip="${esc(C(m.code) ? C(m.code).name : m.code)}">${C(m.code) ? flag(m.code, 30, 20) : ''}</button>`).join('')}${q.misses.length > 10 ? `<span class="small faint">+${q.misses.length - 10}</span>` : ''}${q.misses.length ? '' : '<span class="small faint">None</span>'}</div></td></tr>`).join('')}
+            <td class="misses"><div class="mini-flags">${q.misses.slice(0, 10).map(m => `<button class="plain-btn" data-act="detail" data-arg="${m.code}" data-list="${q.misses.map(x => x.code).join(',')}" data-tip="${esc(d.title(m.code))}${m.said ? ` · you said ${esc(m.said)}` : ''}">${d.id === 'cities' ? d.mini(m.code) : flag(m.code, 30, 20)}</button>`).join('')}${q.misses.length > 10 ? `<span class="small faint">+${q.misses.length - 10}</span>` : ''}${q.misses.length ? '' : '<span class="small faint">None</span>'}</div></td></tr>`).join('')}
           </tbody></table>${qs.length > 15 && !histAll ? '<div style="text-align:center;margin-top:12px"><button class="btn ghost" data-act="hist-all">Show all</button></div>' : ''}`
           : '<div class="empty">No quizzes yet.</div>'}
       </div>`;
@@ -808,19 +928,18 @@
   }
 
   function lineChart(items) {
-    const W = 600, H = 210, P = { l: 40, r: 14, t: 12, b: 26 }, n = items.length;
+    const d = deck(), W = 600, H = 210, P = { l: 40, r: 14, t: 12, b: 26 }, n = items.length;
     const step = (W - P.l - P.r) / Math.max(1, n - 1);
     const x = i => P.l + i * step, y = v => P.t + (1 - v) * (H - P.t - P.b);
     const pts = items.map((q, i) => [x(i), y(q.correct / q.total)]);
-    const d = new Date(items[0].ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const d2 = new Date(items[n - 1].ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const fmt = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Quiz accuracy over the last ${n} quizzes">
       ${[0, .5, 1].map(v => `<line class="grid-line" x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}"/><text class="axis-text" x="${P.l - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join('')}
-      <text class="axis-text" x="${P.l}" y="${H - 6}">${d}</text><text class="axis-text" x="${W - P.r}" y="${H - 6}" text-anchor="end">${d2}</text>
+      <text class="axis-text" x="${P.l}" y="${H - 6}">${fmt(items[0].ts)}</text><text class="axis-text" x="${W - P.r}" y="${H - 6}" text-anchor="end">${fmt(items[n - 1].ts)}</text>
       <polyline class="line" points="${pts.map(p => p.join(',')).join(' ')}"/>
       ${items.map((q, i) => `<g class="col"><line class="cross" x1="${pts[i][0]}" x2="${pts[i][0]}" y1="${P.t}" y2="${H - P.b}" opacity="0"/>
         <circle class="pt" cx="${pts[i][0]}" cy="${pts[i][1]}" r="4"/>
-        <rect class="hit" x="${pts[i][0] - step / 2}" y="0" width="${Math.max(step, 12)}" height="${H}" data-tip="<b>${pct(q.correct, q.total)}%</b> · ${q.correct}/${q.total}<br>${esc(q.label)}<br><span class='faint'>${KIND[q.kind][0]} · ${new Date(q.ts).toLocaleDateString()}</span>"/></g>`).join('')}
+        <rect class="hit" x="${pts[i][0] - step / 2}" y="0" width="${Math.max(step, 12)}" height="${H}" data-tip="<b>${pct(q.correct, q.total)}%</b> · ${q.correct}/${q.total}<br>${esc(q.label)}<br><span class='faint'>${kindName(d, q.kind)} · ${new Date(q.ts).toLocaleDateString()}</span>"/></g>`).join('')}
     </svg>`;
   }
 
@@ -832,46 +951,54 @@
       <div class="grid g2">
         <div class="card stack"><h2>Appearance</h2>
           <div class="seg">${[['dark', 'Dark'], ['light', 'Light']].map(([id, t]) => `<button class="${st.theme === id ? 'on' : ''}" data-act="theme" data-arg="${id}">${t}</button>`).join('')}</div></div>
-        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day. It only drives the goal meter on Home.</p>
+        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day, across flags, capitals and cities. It drives the goal meter on Home.</p>
           <div class="chips">${[10, 20, 30, 50, 100].map(g => `<button class="chip ${st.goal === g ? 'on' : ''}" data-act="goal" data-arg="${g}">${g}</button>`).join('')}</div></div>
-        <div class="card stack"><h2>Back up and restore</h2><p class="muted small">Export saves everything (flag progress, quiz history, lessons, notes) to one file. Import replaces what's here with a file's contents.</p>
+        <div class="card stack"><h2>Back up and restore</h2><p class="muted small">Export saves everything (progress, quiz history, lessons and notes for all three modes) to one file. Import replaces what's here with a file's contents.</p>
           <div class="row wrap"><button class="btn primary" data-act="export">Export progress</button><button class="btn" data-act="import">Import from file</button><input type="file" id="imp" accept="application/json,.json" hidden></div></div>
-        <div class="card stack"><h2>Start over</h2><p class="muted small">Erases all progress, history and notes in this app. Export first if you might want it back.</p>
+        <div class="card stack"><h2>Start over</h2><p class="muted small">Erases all progress, history and notes in every mode. Export first if you might want it back.</p>
           <div><button class="btn danger" data-act="reset">Reset all progress</button></div></div>
       </div>
       <div class="card section stack"><h2>About</h2>
-        <p class="muted">197 flags: the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan. Flag images come from flagcdn.com (public domain, sourced from Wikimedia Commons) and are stored with the app, so it works offline.</p>
-        <p class="muted">Every answer, in any mode, updates a flag's review schedule. A right answer moves the flag up one step, so it comes back after 1, 3, 7, 16, 35 and then 90 days. A miss sends it back to the start. Answering the same flag again before it's due counts toward your accuracy but doesn't skip steps. <b>Learning</b> flags have been answered right at most once in a row; <b>Known</b> ones have passed a 1-day or 3-day review; <b>Mastered</b> ones have passed a 7-day review.</p>
-        <p class="muted">Keyboard: <span class="kbd">1</span>–<span class="kbd">4</span> pick an answer, <span class="kbd">Enter</span> continue, <span class="kbd">Space</span> reveal in reviews, <span class="kbd">Esc</span> twice to leave a quiz, <span class="kbd">/</span> search in Browse, <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> step through flags.</p>
+        <p class="muted">Three modes, switched at the top of the sidebar: <b>Flags</b> and <b>Capitals</b> cover 197 countries (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan); <b>Cities</b> covers ${D.CITIES.length} well-known cities that aren't national capitals. Each mode keeps its own progress, lessons and quiz history. Flag images come from flagcdn.com (public domain, sourced from Wikimedia Commons) and are stored with the app, so it works offline.</p>
+        <p class="muted">Every answer, in any mode, updates that item's review schedule. A right answer moves it up one step, so it comes back after 1, 3, 7, 16, 35 and then 90 days. A miss sends it back to the start. Answering again before it's due counts toward your accuracy but doesn't skip steps. <b>Learning</b> items have been answered right at most once in a row; <b>Known</b> ones have passed a 1-day or 3-day review; <b>Mastered</b> ones have passed a 7-day review.</p>
+        <p class="muted">Keyboard: <span class="kbd">1</span>–<span class="kbd">4</span> pick an answer, <span class="kbd">Enter</span> continue, <span class="kbd">Space</span> reveal in reviews, <span class="kbd">Esc</span> twice to leave a quiz, <span class="kbd">/</span> search in Browse, <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> step through cards.</p>
       </div>`;
     $('#imp').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
-        const next = shape(JSON.parse(await f.text()));
+        const raw = JSON.parse(await f.text()), obj = x => x && typeof x === 'object' && !Array.isArray(x);
+        // migrate() is forgiving on purpose; an import replaces everything, so it must look like a real backup.
+        if (!obj(raw) || !(raw.v === 2 ? obj(raw.decks) : obj(raw.cards))) throw new Error('no progress in it');
+        const next = L.migrate(raw);
         localStorage.setItem(`${KEY}.before-import-${Date.now()}`, JSON.stringify(S));
-        S = next; save(); applyTheme(); toast(`Imported ${plural(Object.keys(S.cards).length, 'flag record')} and ${plural(S.quizzes.length, 'quiz')}`); settings();
+        S = next; save(); applyTheme();
+        const total = Object.values(S.decks).reduce((a, x) => a + Object.keys(x.cards).length, 0);
+        toast(`Imported ${plural(total, 'progress record')} and ${plural(Object.values(S.decks).reduce((a, x) => a + x.quizzes.length, 0), 'quiz', 'quizzes')}`);
+        route();
       } catch (err) { toast(`That file isn't a Flags backup (${err.message})`); }
     });
   }
   function applyTheme() { document.documentElement.dataset.theme = S.settings.theme; }
 
   // ---------- actions (event delegation) ----------
-  function actions_init() {
+  function actionsInit() {
     Object.assign(actions, {
-      pick: code => pick(code), next: () => advance(), reveal: () => reveal(), dunno: () => { if (!session.answered) { const i = $('#type-in'); i.disabled = true; i.classList.add('wrong'); document.querySelector('[data-act="dunno"]')?.remove(); settle(false, null); } },
+      deck: id => setDeck(id),
+      pick: id => pick(id), next: () => advance(), reveal: () => reveal(),
+      dunno: () => { if (!session.answered) { const i = $('#type-in'); i.disabled = true; i.classList.add('wrong'); document.querySelector('[data-act="dunno"]')?.remove(); settle(false, null, null); } },
       grade: v => grade(v === '1'), quit: () => { quitAt = Date.now(); const back = session.back; endSession(); go(back); },
       quick: n => startQuiz({ ...quizCfg(), scope: 'world', length: n === 'all' ? 'all' : +n }, false),
-      drill: id => { const g = D.GROUPS.find(x => x.id === id);
+      drill: id => { const d = deck(), g = d.groups.find(x => x.id === id);
         startSession({ mode: 'practice', nav: 'learn', title: g.title, requeue: true, back: `#/group/${id}`,
-          queue: [...L.shuffle(g.codes).map(code => ({ code, kind: 'name', choices: choicesFor(code, g.codes) })), ...L.shuffle(g.codes).map(code => ({ code, kind: 'flag', choices: choicesFor(code, g.codes) }))] }); },
+          queue: [...L.shuffle(g.codes).map(code => ({ code, kind: 'name', choices: choicesFor(d, code, g.codes) })), ...L.shuffle(g.codes).map(code => ({ code, kind: 'flag', choices: choicesFor(d, code, g.codes) }))] }); },
       'lesson-practice': id => startLessonPractice(lessonById(id)),
-      detail: (code, el) => openDetail(code, el.dataset.list ? el.dataset.list.split(',') : [code]),
-      tile: (code, el) => {
-        if (el.dataset.hidden) { B.revealed.add(code); drawBrowse(); return; }
-        openDetail(code, el.dataset.list.split(','));
+      detail: (id, el) => openDetail(id, el.dataset.list ? el.dataset.list.split(',') : [id]),
+      tile: (id, el) => {
+        if (el.dataset.hidden) { B.revealed.add(id); drawBrowse(); return; }
+        openDetail(id, el.dataset.list.split(','));
       },
-      'd-step': d => { const i = sheet.list.indexOf(sheet.code); sheet.code = sheet.list[(i + +d + sheet.list.length) % sheet.list.length]; drawDetail(); },
-      'd-go': code => { sheet = { code, list: sheet.list.includes(code) ? sheet.list : [code] }; drawDetail(); },
+      'd-step': dir => { const i = sheet.list.indexOf(sheet.code); sheet.code = sheet.list[(i + +dir + sheet.list.length) % sheet.list.length]; drawDetail(); },
+      'd-go': id => { sheet = { code: id, list: sheet.list.includes(id) ? sheet.list : [id] }; drawDetail(); },
       close: () => closeModal(),
       scroll: id => document.getElementById(id).scrollIntoView({ behavior: 'smooth' }),
       theme: t => { S.settings.theme = t; save(); applyTheme(); settings(); },
@@ -885,7 +1012,7 @@
       import: () => $('#imp').click(),
       reset: (_, el) => { if (!armed(el, 'Click again to erase everything')) return;
         localStorage.setItem(`${KEY}.before-reset-${Date.now()}`, JSON.stringify(S));
-        const theme = S.settings.theme; S = fresh(); S.settings.theme = theme; save(); toast('Progress reset'); go('#/'); },
+        const keep = { theme: S.settings.theme, deck: S.settings.deck }; S = L.fresh(); Object.assign(S.settings, keep); save(); toast('Progress reset'); go('#/'); },
     });
   }
 
@@ -903,7 +1030,7 @@
       if (e.key === 'ArrowLeft' && sheet && sheet.list.length > 1) actions['d-step']('-1');
       return;
     }
-    // Enter on a focused card-link opens it.
+    // Enter or Space on a focused card acts like a click.
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-go][tabindex], [data-act][tabindex]')) { e.preventDefault(); return e.target.click(); }
     if (keyHandler) keyHandler(e);
   });
@@ -926,7 +1053,7 @@
   });
 
   window.flagsApp = { state: () => S, session: () => session }; // for e2e.mjs
-  actions_init();
+  actionsInit();
   applyTheme();
   route();
 })();

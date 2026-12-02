@@ -13,6 +13,7 @@
 <div class="shell">
   <nav class="nav" aria-label="Main">
     <a class="brand" href="#/"><img src="icon.svg" alt="" width="28" height="28"><span>Flags</span></a>
+    <div id="deck-switch" class="deck-switch"></div>
     <a href="#/" data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
     <a href="#/learn" data-nav="learn"><svg viewBox="0 0 24 24"><path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5zM12 6v13.5"/></svg><span>Learn</span></a>
     <a href="#/quiz" data-nav="quiz"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg><span>Quiz</span></a>
@@ -20,7 +21,10 @@
     <a href="#/progress" data-nav="progress"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Progress</span></a>
     <a href="#/settings" data-nav="settings" class="nav-end"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Settings</span></a>
   </nav>
-  <main id="view" tabindex="-1"></main>
+  <div class="col">
+    <div id="deckbar" class="deckbar"></div>
+    <main id="view" tabindex="-1"></main>
+  </div>
 </div>
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

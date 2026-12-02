@@ -48,14 +48,15 @@
 
   const isDue = (rec, now) => !!rec && rec.box >= 1 && rec.due <= now;
 
-  function dueCodes(cards, now) {
-    return Object.keys(cards).filter(c => D.BY_CODE[c] && isDue(cards[c], now))
+  // valid: the deck's id lookup, so leftovers from removed items are ignored
+  function dueCodes(cards, now, valid = D.BY_CODE) {
+    return Object.keys(cards).filter(c => valid[c] && isDue(cards[c], now))
       .sort((a, b) => cards[a].box - cards[b].box || cards[a].due - cards[b].due);
   }
 
   // Flags missed recently (a miss in the last 5 answers), worst first.
-  function weakest(cards, n) {
-    return Object.keys(cards).filter(c => D.BY_CODE[c] && cards[c].seen && (cards[c].box === 1 || cards[c].hist.slice(-5).includes('0')))
+  function weakest(cards, n, valid = D.BY_CODE) {
+    return Object.keys(cards).filter(c => valid[c] && cards[c].seen && (cards[c].box === 1 || cards[c].hist.slice(-5).includes('0')))
       .sort((a, b) => strength(cards[a]) - strength(cards[b]) || (cards[b].seen - cards[b].right) - (cards[a].seen - cards[a].right))
       .slice(0, n);
   }
@@ -76,21 +77,25 @@
     return d[a.length][b.length];
   }
 
-  const NAMES = D.COUNTRIES.flatMap(c => [c.name, ...c.aliases].map(n => [norm(n), c.code]));
-
-  // Typed answer is right if it's the country (or an alias), allowing small typos,
-  // but never when it is closer to some other country ("Austria" for Australia).
-  function matches(input, code) {
-    const q = norm(input);
-    if (!q) return false;
-    let best = null, bestD = Infinity;
-    for (const [n, c] of NAMES) {
-      const d = lev(q, n);
-      if (d < bestD || (d === bestD && c === code)) { best = c; bestD = d; }
-    }
-    const tol = q.length >= 9 ? 2 : q.length >= 5 ? 1 : 0;
-    return best === code && bestD <= tol;
+  // A typed answer is right if it's the name (or an alias), allowing small typos,
+  // but never when it is closer to some other entry ("Austria" for Australia).
+  function matcher(pairs) {
+    const names = pairs.map(([n, id]) => [norm(n), id]);
+    const best = (input, prefer) => {
+      const q = norm(input);
+      if (!q) return null;
+      let id = null, bestD = Infinity;
+      for (const [n, c] of names) {
+        const d = lev(q, n);
+        if (d < bestD || (d === bestD && c === prefer)) { id = c; bestD = d; }
+      }
+      return bestD <= (q.length >= 9 ? 2 : q.length >= 5 ? 1 : 0) ? id : null;
+    };
+    return { matches: (input, id) => best(input, id) === id, find: input => best(input) };
   }
+  const countryMatch = matcher(D.COUNTRIES.flatMap(c => [c.name, ...c.aliases].map(n => [n, c.code])));
+  const capitalMatch = matcher(D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => [n, c.code])));
+  const matches = countryMatch.matches;
 
   // ---- questions ----
   function shuffle(a, rnd = Math.random) {
@@ -100,39 +105,90 @@
   }
 
   // Wrong options that make you think: up to two look-alikes, then same subregion, continent, world.
-  function distractors(code, n, rnd = Math.random) {
+  function distractors(code, n, rnd = Math.random, looks = D.LOOKS) {
     const c = D.BY_CODE[code];
     const out = [];
     const add = list => { for (const x of list) if (out.length < n && x !== code && !out.includes(x)) out.push(x); };
-    add(shuffle(D.LOOKS[code] || [], rnd).slice(0, 2));
+    add(shuffle(looks[code] || [], rnd).slice(0, 2));
     add(shuffle(D.COUNTRIES.filter(o => o.subregion === c.subregion).map(o => o.code), rnd));
     add(shuffle(D.COUNTRIES.filter(o => o.continent === c.continent).map(o => o.code), rnd));
     add(shuffle(D.COUNTRIES.map(o => o.code), rnd));
     return out;
   }
 
-  // kind: 'name' (see flag, pick name), 'flag' (see name, pick flag), 'type' (see flag, type name), 'mixed'
-  function buildQuiz(codes, kind, length, rnd = Math.random) {
+  // Cities: the options must all be in different countries, or "which country is it in" has two right answers.
+  function cityDistractors(id, n, rnd = Math.random) {
+    const home = D.BY_CODE[D.CITY_BY_ID[id].country];
+    const out = [], used = new Set([home.code]);
+    const add = list => { for (const c of list) if (out.length < n && !used.has(c.country)) { out.push(c.id); used.add(c.country); } };
+    add(shuffle(D.CITIES.filter(c => D.BY_CODE[c.country].subregion === home.subregion), rnd));
+    add(shuffle(D.CITIES.filter(c => D.BY_CODE[c.country].continent === home.continent), rnd));
+    add(shuffle(D.CITIES, rnd));
+    return out;
+  }
+
+  // kind: 'name' (recognise: pick the answer), 'flag' (reverse: pick the item), 'type' (type the answer), 'mixed'
+  function buildQuiz(codes, kind, length, rnd = Math.random, distract = distractors) {
     const picked = shuffle(codes, rnd).slice(0, Math.min(length || codes.length, codes.length));
     // mixed: an even share of each kind, in random order
     const kinds = kind === 'mixed' ? shuffle(picked.map((_, i) => ['name', 'flag', 'type'][i % 3]), rnd) : null;
     return picked.map((code, i) => {
       const k = kinds ? kinds[i] : kind;
-      return { code, kind: k, choices: k === 'type' ? null : shuffle([code, ...distractors(code, 3, rnd)], rnd) };
+      return { code, kind: k, choices: k === 'type' ? null : shuffle([code, ...distract(code, 3, rnd)], rnd) };
     });
   }
 
-  // ---- lessons: each subregion split into even chunks of at most 7 flags ----
-  const LESSONS = [];
-  for (const s of D.SUBREGIONS) {
-    const codes = D.COUNTRIES.filter(c => c.subregion === s.id).map(c => c.code);
-    const parts = Math.ceil(codes.length / 7);
-    for (let p = 0, start = 0; p < parts; p++) {
-      const size = Math.ceil((codes.length - start) / (parts - p));
-      LESSONS.push({ id: `${s.id}${p + 1}`, subregion: s.id, continent: s.continent,
-        title: parts > 1 ? `${s.name} ${p + 1}` : s.name, codes: codes.slice(start, start + size) });
-      start += size;
+  // ---- lessons: each subregion split into even chunks of at most 7 ----
+  function lessonsOf(items, subregionOf) {
+    const out = [];
+    for (const s of D.SUBREGIONS) {
+      const codes = items.filter(id => subregionOf(id) === s.id);
+      const parts = Math.ceil(codes.length / 7);
+      for (let p = 0, start = 0; p < parts; p++) {
+        const size = Math.ceil((codes.length - start) / (parts - p));
+        out.push({ id: `${s.id}${p + 1}`, subregion: s.id, continent: s.continent,
+          title: parts > 1 ? `${s.name} ${p + 1}` : s.name, codes: codes.slice(start, start + size) });
+        start += size;
+      }
     }
+    return out;
+  }
+  const LESSONS = lessonsOf(D.COUNTRIES.map(c => c.code), c => D.BY_CODE[c].subregion);
+  const CITY_LESSONS = lessonsOf(D.CITIES.map(c => c.id), id => D.BY_CODE[D.CITY_BY_ID[id].country].subregion);
+
+  // ---- saved state: validate anything loaded or imported, and upgrade v1 (flags only) to v2 (one entry per deck) ----
+  const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID };
+  const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {} }])),
+    activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} } });
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const num = x => Number.isFinite(+x) ? +x : 0;
+  function cleanDeck(d, valid) {
+    if (!isObj(d)) d = {};
+    for (const k of ['cards', 'lessons', 'notes']) if (d[k] !== undefined && !isObj(d[k])) throw new Error(`bad ${k}`);
+    if (d.quizzes !== undefined && !Array.isArray(d.quizzes)) throw new Error('bad quizzes');
+    const cards = {};
+    for (const [id, r] of Object.entries(d.cards || {})) if (valid[id] && isObj(r))
+      cards[id] = { box: Math.max(0, Math.min(MAX_BOX, Math.round(num(r.box)))), due: num(r.due), seen: num(r.seen), right: num(r.right), last: num(r.last), hist: String(r.hist || '').replace(/[^01]/g, '').slice(-20) };
+    const quizzes = (d.quizzes || []).filter(q => isObj(q) && ['name', 'flag', 'type', 'mixed'].includes(q.kind) && num(q.total) > 0)
+      .map(q => ({ ts: num(q.ts), label: String(q.label || 'Quiz'), kind: q.kind, key: String(q.key || ''), total: num(q.total), correct: num(q.correct), ms: num(q.ms),
+        misses: (Array.isArray(q.misses) ? q.misses : []).filter(m => isObj(m) && valid[m.code])
+          .map(m => ({ code: m.code, said: typeof m.said === 'string' ? m.said : D.BY_CODE[m.given] ? D.BY_CODE[m.given].name : null })) }));
+    return { cards, quizzes, lessons: Object.fromEntries(Object.entries(d.lessons || {}).filter(([, v]) => isObj(v))),
+      notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')) };
+  }
+  function migrate(s) {
+    if (!isObj(s)) throw new Error('not a progress file');
+    const f = fresh(), set = isObj(s.settings) ? s.settings : {};
+    const v1 = s.v !== 2;
+    const decks = v1 ? { flags: { cards: s.cards, quizzes: s.quizzes, lessons: s.lessons, notes: s.notes } } : isObj(s.decks) ? s.decks : {};
+    const settings = { ...f.settings, ...set, quiz: v1 ? (isObj(set.quiz) ? { flags: set.quiz } : {}) : isObj(set.quiz) ? set.quiz : {} };
+    if (!['dark', 'light'].includes(settings.theme)) settings.theme = 'dark';
+    if (!(num(settings.goal) > 0)) settings.goal = f.settings.goal;
+    if (!DECK_IDS[settings.deck]) settings.deck = 'flags';
+    for (const k of Object.keys(settings.quiz)) if (!DECK_IDS[k] || !isObj(settings.quiz[k])) delete settings.quiz[k];
+    return { v: 2, decks: Object.fromEntries(Object.entries(DECK_IDS).map(([k, valid]) => [k, cleanDeck(decks[k], valid)])),
+      activity: Object.fromEntries(Object.entries(isObj(s.activity) ? s.activity : {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)])),
+      settings };
   }
 
   // ---- days and streaks ----
@@ -148,5 +204,6 @@
   }
 
   window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
-    norm, lev, matches, shuffle, distractors, buildQuiz, LESSONS, dayKey, streak };
+    norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, buildQuiz,
+    lessonsOf, LESSONS, CITY_LESSONS, dayKey, streak, fresh, migrate };
 })();

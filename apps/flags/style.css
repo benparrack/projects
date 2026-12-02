@@ -74,6 +74,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
   margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--accent); color: var(--accent-ink);
   font-size: 12px; font-weight: 700; line-height: 20px; text-align: center;
 }
+.col { min-width: 0; }
+.deck-switch { margin: 0 0 16px; }
+.deck-switch .seg { display: flex; flex-wrap: nowrap; width: 100%; }
+.deck-switch .seg button { flex: 1 1 auto; padding: 7px 6px; }
+.deckbar .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+.deck-seg button { position: relative; font-size: 13px; }
+.due-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.deckbar { display: none; }
 main { padding: 32px 40px 80px; max-width: 1180px; width: 100%; margin: 0 auto; outline: none; }
 
 @media (max-width: 760px) {
@@ -82,7 +90,9 @@ main { padding: 32px 40px 80px; max-width: 1180px; width: 100%; margin: 0 auto; 
     position: fixed; z-index: 20; bottom: 0; top: auto; left: 0; right: 0; height: auto; flex-direction: row;
     justify-content: space-around; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line);
   }
-  .nav .brand, .nav .badge-count { display: none; }
+  .nav .brand, .nav .badge-count, .deck-switch { display: none; }
+  .deckbar { display: block; position: sticky; top: 0; z-index: 15; padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  body.in-session .deckbar { display: none; }
   .nav a { flex-direction: column; gap: 2px; padding: 6px 8px; font-size: 11px; }
   .nav-end { margin-top: 0; }
   main { padding: 20px 16px 100px; }
@@ -401,3 +411,15 @@ textarea.input { resize: vertical; min-height: 70px; line-height: 1.45; }
 @media (max-width: 760px) { .toast { bottom: 90px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .btn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; flex: none; }
+
+/* ---------- decks: capitals and cities ---------- */
+.stage-col { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.prompt .stage-col .country { line-height: 1.15; }
+.city-chip { display: inline-block; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.wall.text { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+.wall.text button { padding-top: 4px; }
+.wall.text .city-chip { width: 100%; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; padding: 2px 4px; text-align: center; }
+.flag-blank { display: block; width: 66px; height: 44px; border-radius: 4px; background: var(--surface-3); }
+.prompt .stage.text { min-height: 140px; }
+.prompt .stage.text .country { font-size: 48px; }
+@media (max-width: 640px) { .prompt .stage.text { min-height: 100px; } .prompt .stage.text .country { font-size: 34px; } }
