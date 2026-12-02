@@ -1,4 +1,4 @@
-# Flags
+# Atlas
 
 Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), their capitals, and
 191 well-known cities that aren't capitals. Quiz yourself and track what you know over time. Static files, no build,
@@ -42,10 +42,12 @@ Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La 
 
 ## Run
 
-- From the app grid: **Flags** (Projects folder). It runs `app-launch Flags 5187 ...`, which starts
+- From the app grid: **Atlas** (Projects folder). It runs `app-launch Flags 5187 ...`, which starts
   `python3 -m http.server 5187` here if needed and opens a Chrome app window with its own profile.
 - Progress lives in that Chrome profile's localStorage for http://127.0.0.1:5187, so always open it the same way
-  (or move it with Settings > Export / Import).
+  (or move it with Settings > Export / Import). The launcher's class stays `Flags` because it names that profile
+  (`~/.config/flags-chrome`); changing it would open an empty one. The folder and the `flags.v1` storage key keep the old
+  name for the same reason.
 - Code changes never touch saved progress. When the saved format changes, `logic.js` `migrate()` upgrades it on load (the
   flags-only format from before modes existed is copied to `flags.v1.backup-before-v2` first), and `test.js` checks that
   nothing is lost.

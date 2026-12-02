@@ -225,7 +225,7 @@
         title="${due ? `${due} due for review` : ''}">${d.name}${due ? `<i class="due-dot"></i>` : ''}</button>`; }).join('')}</div>`;
     $('#deck-switch').innerHTML = html;
     $('#deckbar').innerHTML = html;
-    document.title = `${deck().name} · Flags`;
+    document.title = `${deck().name} · Atlas`;
   }
   function setDeck(id) {
     if (!DECKS[id] || id === S.settings.deck) return;
@@ -975,7 +975,7 @@
         const total = Object.values(S.decks).reduce((a, x) => a + Object.keys(x.cards).length, 0);
         toast(`Imported ${plural(total, 'progress record')} and ${plural(Object.values(S.decks).reduce((a, x) => a + x.quizzes.length, 0), 'quiz', 'quizzes')}`);
         route();
-      } catch (err) { toast(`That file isn't a Flags backup (${err.message})`); }
+      } catch (err) { toast(`That file isn't an Atlas backup (${err.message})`); }
     });
   }
   function applyTheme() { document.documentElement.dataset.theme = S.settings.theme; }
@@ -1006,7 +1006,7 @@
       export: () => {
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
-        a.download = `flags-progress-${L.dayKey(Date.now())}.json`; a.click();
+        a.download = `atlas-progress-${L.dayKey(Date.now())}.json`; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       },
       import: () => $('#imp').click(),
