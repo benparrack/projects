@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skills</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.dataset.theme = (JSON.parse(localStorage.getItem('skills.v1') || '{}').settings || {}).theme || '';</script>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="mark" href="#/"><img src="icon.svg" alt="" width="22" height="22">Skills</a>
+    <div class="top-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search skills  ( / )" autocomplete="off" aria-label="Search skills"></div>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="skills.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
