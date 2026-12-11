@@ -1,6 +1,6 @@
 // Pure logic: spaced repetition, answer matching, lessons, question building. No DOM.
 (function () {
-  const D = window.FLAGDATA;
+  const D = window.FLAGDATA, M = window.MOREDATA;
   const DAY = 864e5;
   // Days until the next review for each box. Box 0 = never answered, 1 = missed (due now).
   const INTERVALS = [0, 0, 1, 3, 7, 16, 35, 90];
@@ -127,6 +127,18 @@
     return out;
   }
 
+  // Greek and elements: look-alikes first, then the same family, the same row, then anything.
+  function poolDistractors(id, n, rnd = Math.random, looks, list, byId) {
+    const it = byId[id], out = [];
+    const add = xs => { for (const x of xs) if (out.length < n && x !== id && !out.includes(x)) out.push(x); };
+    add(shuffle(looks[id] || [], rnd).slice(0, 2));
+    add(shuffle(list.filter(o => o.subregion === it.subregion && o.continent === it.continent).map(o => o.id), rnd));
+    add(shuffle(list.filter(o => o.subregion === it.subregion).map(o => o.id), rnd));
+    add(shuffle(list.filter(o => o.continent === it.continent).map(o => o.id), rnd));
+    add(shuffle(list.map(o => o.id), rnd));
+    return out;
+  }
+
   // kind: 'name' (recognise: pick the answer), 'flag' (reverse: pick the item), 'type' (type the answer), 'mixed'
   function buildQuiz(codes, kind, length, rnd = Math.random, distract = distractors) {
     const picked = shuffle(codes, rnd).slice(0, Math.min(length || codes.length, codes.length));
@@ -139,9 +151,9 @@
   }
 
   // ---- lessons: each subregion split into even chunks of at most 7 ----
-  function lessonsOf(items, subregionOf) {
+  function lessonsOf(items, subregionOf, subs = D.SUBREGIONS) {
     const out = [];
-    for (const s of D.SUBREGIONS) {
+    for (const s of subs) {
       const codes = items.filter(id => subregionOf(id) === s.id);
       const parts = Math.ceil(codes.length / 7);
       for (let p = 0, start = 0; p < parts; p++) {
@@ -155,9 +167,17 @@
   }
   const LESSONS = lessonsOf(D.COUNTRIES.map(c => c.code), c => D.BY_CODE[c].subregion);
   const CITY_LESSONS = lessonsOf(D.CITIES.map(c => c.id), id => D.BY_CODE[D.CITY_BY_ID[id].country].subregion);
+  // Greek and elements: lessons in alphabet / atomic-number order, one block per top-level group, titled by range.
+  const inOrder = (list, conts, name, pre) => lessonsOf(list.map(x => x.id), id => pre + conts.indexOf(list.find(x => x.id === id).continent) + '-',
+    conts.map((c, i) => ({ id: `${pre}${i}-`, name: c, continent: c })))
+    .map(l => ({ ...l, title: `${name(l.codes[0])} to ${name(l.codes[l.codes.length - 1])}` }));
+  const GREEK_LESSONS = inOrder(M.GREEK, M.GREEK_CONTS, id => M.GREEK_BY_ID[id].name, 'g');
+  const ELEMENT_LESSONS = inOrder(M.ELEMENTS, M.EL_CONTS, id => M.ELEMENT_BY_ID[id].name, 'e');
+  const greekMatch = matcher(M.GREEK.flatMap(g => [g.name, ...g.aliases].map(n => [n, g.id])));
+  const elementMatch = matcher(M.ELEMENTS.flatMap(e => [e.name, ...e.aliases].map(n => [n, e.id])));
 
   // ---- saved state: validate anything loaded or imported, and upgrade v1 (flags only) to v2 (one entry per deck) ----
-  const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID };
+  const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID, greek: M.GREEK_BY_ID, elements: M.ELEMENT_BY_ID };
   const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {} }])),
     activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} } });
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -204,6 +224,6 @@
   }
 
   window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
-    norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, buildQuiz,
-    lessonsOf, LESSONS, CITY_LESSONS, dayKey, streak, fresh, migrate };
+    norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
+    lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, dayKey, streak, fresh, migrate };
 })();

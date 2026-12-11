@@ -7,6 +7,7 @@
   const view = $('#view');
   const C = code => D.BY_CODE[code];
   const CITY = id => D.CITY_BY_ID[id];
+  const M = window.MOREDATA, GK = id => M.GREEK_BY_ID[id], EL = id => M.ELEMENT_BY_ID[id];
   const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
   const actions = {}; // data-act name -> handler(arg, element); views add their own
 
@@ -53,6 +54,12 @@
     return `<img class="flag ${cls}" src="flags/${code}.svg" width="${Math.round(fw)}" height="${Math.round(fh)}" alt="${esc(alt)}" draggable="false" decoding="async">`;
   }
   const mini = code => flag(code, 30, 20);
+  // A Greek letter, capital and small. Sizes: xs sm md lg xl, and opt for answer buttons.
+  const glyph = (id, size) => `<span class="glyph ${size}" lang="el"><span>${GK(id).upper}</span><span>${GK(id).lower}${id === 'sigma' && (size === 'xl' || size === 'lg') ? ' ς' : ''}</span></span>`;
+  // An element as a periodic-table cell, tinted by family.
+  const cell = (id, size, showZ = true) => `<span class="el ${size} fam-${EL(id).family}">${showZ ? `<i>${EL(id).z}</i>` : ''}<b>${EL(id).sym}</b></span>`;
+  // Groups of up to 6 become each member's "easy to mix up with" list (bigger groups are drills only).
+  const looksOf = groups => { const o = {}; for (const g of groups) if (g.codes.length <= 6) for (const c of g.codes) o[c] = [...new Set([...(o[c] || []), ...g.codes.filter(x => x !== c)])]; return o; };
   const levelOf = id => L.level(DS().cards[id]);
   function counts(ids) {
     const n = { new: 0, learning: 0, known: 0, mastered: 0 };
@@ -88,6 +95,7 @@
     return d <= 1 ? 'tomorrow' : `in ${d} days`;
   }
   const dur = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const cap = w => w[0].toUpperCase() + w.slice(1);
   const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
   let toastTimer;
   function toast(msg) {
@@ -117,9 +125,15 @@
   const COUNTRY_CODES = D.COUNTRIES.map(c => c.code);
   const countryMatchFind = t => L.countryMatch.find(t);
   const countryChip = code => `${mini(code)}<span>${esc(C(code).name)}</span>`;
+  // Geography decks group items by continent and region; the others bring their own groups and wording.
+  const GEO = { conts: D.CONTINENTS, subs: D.SUBREGIONS, tileW: 140, browseW: 160, wallCls: '',
+    words: { world: 'Whole world', anywhere: 'from anywhere in the world', conts: 'Continents', subs: 'Regions', area: 'By area', list: 'By country',
+      progress: 'World progress', bySub: 'By region', lessonsBy: 'Short lessons by region', quizSub: 'Test yourself on any part of the world.' } };
+  const flagThumbs = { thumb: id => flag(id, 64, 40), tiny: id => flag(id, 30, 20), missArt: id => flag(id, 72, 46), micro: id => flag(id, 24, 15), groupArt: id => flag(id, 48, 30) };
   const DECKS = {
     flags: {
       id: 'flags', name: 'Flags', one: 'flag', many: 'flags', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      ...GEO, ...flagThumbs, tileW: 120, browseW: 150, missSub: () => '', hide: 'names', searchHint: 'country, capital or region', placeholder: 'Country name',
       lessons: L.LESSONS, groups: D.GROUPS, looks: D.LOOKS, distract: (c, n, r) => L.distractors(c, n, r, D.LOOKS),
       kinds: { name: ['Name the flag', 'See a flag, pick the country'], flag: ['Find the flag', 'See a country, pick its flag'], type: ['Type it', 'See a flag, type the country'] },
       ask: { name: "Which country's flag is this?", type: 'Type the country', card: 'Which country is this? Type it, or reveal and grade yourself' },
@@ -149,6 +163,7 @@
     },
     capitals: {
       id: 'capitals', name: 'Capitals', one: 'capital', many: 'capitals', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      ...GEO, ...flagThumbs, missSub: id => C(id).name, wallSub: id => C(id).name, hide: 'capitals', searchHint: 'country, capital or region', placeholder: 'Capital city',
       lessons: L.LESSONS, groups: D.CAP_GROUPS, looks: D.CAP_LOOKS, distract: (c, n, r) => L.distractors(c, n, r, D.CAP_LOOKS),
       kinds: { name: ['Name the capital', 'See a country, pick its capital'], flag: ['Find the country', 'See a capital, pick its country'], type: ['Type it', 'See a country, type its capital'] },
       ask: { name: 'What is the capital of', type: 'Type the capital of', card: 'What is the capital of' },
@@ -177,6 +192,9 @@
     },
     cities: {
       id: 'cities', name: 'Cities', one: 'city', many: 'cities', items: D.CITIES.map(c => c.id), valid: D.CITY_BY_ID, country: id => CITY(id).country,
+      ...GEO, wallCls: 'text', hide: 'countries', searchHint: 'city, country or region', placeholder: 'Country name',
+      thumb: id => `<span class="city-chip">${esc(CITY(id).name)}</span>`, tiny: id => `<span class="city-chip">${esc(CITY(id).name)}</span>`,
+      missArt: id => flag(CITY(id).country, 56, 36), missSub: id => C(CITY(id).country).name, wallSub: id => C(CITY(id).country).name,
       lessons: L.CITY_LESSONS, groups: [], looks: {}, distract: L.cityDistractors, textStage: true,
       kinds: { name: ['Name the country', 'See a city, pick its country'], flag: ['Find the city', 'See a country, pick a city in it'], type: ['Type it', 'See a city, type its country'] },
       ask: { name: 'Which country is this city in?', type: 'Which country is this city in?', card: 'Which country is this city in?' },
@@ -209,8 +227,74 @@
           order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name),
           cells: id => [`<b>${esc(CITY(id).name)}</b>`, `<span class="muted small">${esc(CITY(id).note)}</span>`] },
     },
+    greek: {
+      id: 'greek', name: 'Greek', one: 'letter', many: 'letters', items: M.GREEK.map(g => g.id), valid: M.GREEK_BY_ID, info: GK,
+      conts: M.GREEK_CONTS, subs: M.GREEK_SUBS, tileW: 120, browseW: 128, wallCls: 'glyphs',
+      words: { world: 'Whole alphabet', anywhere: 'from the whole alphabet', conts: 'Sets of six', subs: 'Vowels or consonants', area: 'In order', list: 'Table',
+        progress: 'Alphabet progress', bySub: 'Vowels and consonants', lessonsBy: 'Four short lessons in alphabet order', quizSub: 'Test yourself on all 24 letters, or any part of the alphabet.' },
+      lessons: L.GREEK_LESSONS, groups: M.GREEK_GROUPS, looks: looksOf(M.GREEK_GROUPS), distract: (c, n, r) => L.poolDistractors(c, n, r, DECKS.greek.looks, M.GREEK, M.GREEK_BY_ID),
+      kinds: { name: ['Name the letter', 'See a letter, pick its name'], flag: ['Find the letter', 'See a name, pick the letter'], type: ['Type it', 'See a letter, type its name'] },
+      ask: { name: 'Which letter is this?', type: 'Type the name of this letter', card: 'Which letter is this? Type it, or reveal and grade yourself' },
+      stage: id => glyph(id, 'xl'),
+      reverse: id => `<div class="ask">Which letter is</div><div class="country">${esc(GK(id).name)}</div>`,
+      flagGrid: true,
+      option: (id, kind) => kind === 'flag' ? glyph(id, 'opt') : esc(GK(id).name),
+      said: id => GK(id).name,
+      match: (t, id) => L.greekMatch.matches(t, id), find: t => L.greekMatch.find(t), otherChip: id => `${glyph(id, 'sm')}<span>${esc(GK(id).name)}</span>`,
+      result: id => `<b>${esc(GK(id).name)}</b> <span class="faint small">sounds like ${esc(GK(id).sound)}</span>`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(GK(id).name)}</div><div class="faint small">Sounds like ${esc(GK(id).sound)}</div>`,
+      chip: id => `${glyph(id, 'sm')}<span>${esc(GK(id).name)}</span>`,
+      title: id => GK(id).name, subtitle: id => `Letter ${GK(id).n} of 24 · sounds like ${GK(id).sound}`, tip: id => GK(id).tip,
+      hero: (id, w, h) => glyph(id, h >= 240 ? 'xl' : 'lg'),
+      extra: () => '',
+      facts: id => [['Sounds like', GK(id).sound]],
+      tile: (id, hidden) => `<span class="fbox" style="height:72px">${glyph(id, 'md')}</span><span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(GK(id).name)}</span>`,
+      peek: id => glyph(id, 'sm'), mini: id => glyph(id, 'xs'), wall: id => glyph(id, 'sm'), thumb: id => glyph(id, 'sm'), tiny: id => glyph(id, 'xs'),
+      micro: id => glyph(id, 'xs'), groupArt: id => glyph(id, 'sm'), missArt: id => glyph(id, 'md'), missSub: id => `Sounds like ${GK(id).sound}`,
+      look: id => `${glyph(id, 'sm')}<span>${esc(GK(id).name)}</span>`,
+      compare: id => `<span class="fbox" style="height:140px">${glyph(id, 'lg')}</span><h3>${esc(GK(id).name)}</h3><span class="small muted">Sounds like ${esc(GK(id).sound)}</span>`,
+      search: id => [GK(id).name, GK(id).upper, GK(id).lower, ...GK(id).aliases],
+      sortKey: id => String(GK(id).n).padStart(2, '0'),
+      hide: 'names', searchHint: 'name or letter', placeholder: 'Letter name',
+      table: { cols: ['Letter', 'Name', 'Sounds like', 'Kind'], group: id => GK(id).continent,
+        cells: (id, hidden) => [glyph(id, 'sm'), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(GK(id).name)}</b>`,
+          `<span class="muted">${esc(GK(id).sound)}</span>`, `<span class="muted small">${GK(id).subregionName}</span>`] },
+    },
+    elements: {
+      id: 'elements', name: 'Elements', one: 'element', many: 'elements', items: M.ELEMENTS.map(e => e.id), valid: M.ELEMENT_BY_ID, info: EL,
+      conts: M.EL_CONTS, subs: M.FAMILIES, tileW: 120, browseW: 128, wallCls: 'cells', periodic: true,
+      words: { world: 'Whole table', anywhere: 'from the whole table', conts: 'Periods', subs: 'Families', area: 'By period', list: 'By number',
+        progress: 'Table progress', bySub: 'By family', lessonsBy: 'Short lessons in atomic-number order', quizSub: 'Test yourself on all 118 elements, a few periods, or one family.' },
+      lessons: L.ELEMENT_LESSONS, groups: M.EL_GROUPS, looks: looksOf(M.EL_GROUPS), distract: (c, n, r) => L.poolDistractors(c, n, r, DECKS.elements.looks, M.ELEMENTS, M.ELEMENT_BY_ID),
+      kinds: { name: ['Name the element', 'See a symbol, pick the element'], flag: ['Find the symbol', 'See an element, pick its symbol'], type: ['Type it', 'See a symbol, type the element'] },
+      ask: { name: 'Which element is this?', type: 'Type the element', card: 'Which element is this? Type it, or reveal and grade yourself' },
+      stage: id => cell(id, 'xl'),
+      reverse: id => `<div class="ask">Which is the symbol for</div><div class="country">${esc(EL(id).name)}</div>`,
+      flagGrid: true,
+      option: (id, kind) => kind === 'flag' ? cell(id, 'opt', false) : esc(EL(id).name),
+      said: id => EL(id).name,
+      match: (t, id) => L.elementMatch.matches(t, id), find: t => L.elementMatch.find(t), otherChip: id => `${cell(id, 'sm')}<span>${esc(EL(id).name)}</span>`,
+      result: id => `<b>${esc(EL(id).name)}</b> <span class="faint small">${EL(id).sym} · number ${EL(id).z} · ${esc(EL(id).subregionName.toLowerCase())}</span>`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(EL(id).name)}</div><div class="faint small">Number ${EL(id).z} · ${esc(EL(id).subregionName)}</div>`,
+      chip: id => `${cell(id, 'sm')}<span>${esc(EL(id).name)}</span>`,
+      title: id => EL(id).name, subtitle: id => `Number ${EL(id).z} · ${EL(id).subregionName} · period ${EL(id).period}${EL(id).group ? `, group ${EL(id).group}` : ''}`, tip: id => EL(id).tip,
+      hero: (id, w, h) => cell(id, h >= 240 ? 'xl' : 'lg'),
+      extra: () => '',
+      facts: id => [['Atomic number', String(EL(id).z)]],
+      tile: (id, hidden) => `<span class="fbox" style="height:72px">${cell(id, 'md')}</span><span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(EL(id).name)}</span>`,
+      peek: id => cell(id, 'sm'), mini: id => cell(id, 'xs', false), wall: id => cell(id, 'xs', false), thumb: id => cell(id, 'sm'), tiny: id => cell(id, 'xs', false),
+      micro: id => cell(id, 'xs', false), groupArt: id => cell(id, 'sm', false), missArt: id => cell(id, 'md'), missSub: id => `${EL(id).sym} · number ${EL(id).z}`,
+      look: id => `${cell(id, 'sm')}<span>${esc(EL(id).name)}</span>`,
+      compare: id => `<span class="fbox" style="height:140px">${cell(id, 'lg')}</span><h3>${esc(EL(id).name)}</h3><span class="small muted">${esc(EL(id).subregionName)}</span>`,
+      search: id => [EL(id).name, EL(id).sym, String(EL(id).z), ...EL(id).aliases],
+      sortKey: id => String(EL(id).z).padStart(3, '0'),
+      hide: 'names', searchHint: 'name, symbol, number or family', placeholder: 'Element name',
+      table: { cols: ['Symbol', 'Element', 'Number', 'Family'], group: id => EL(id).continent,
+        cells: (id, hidden) => [cell(id, 'sm', false), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(EL(id).name)}</b>`,
+          `<span class="muted num">${EL(id).z}</span>`, `<span class="muted small">${esc(EL(id).subregionName)}</span>`] },
+    },
   };
-  const info = (d, id) => C(d.country(id)); // the country an item belongs to (region, continent)
+  const info = (d, id) => d.info ? d.info(id) : C(d.country(id)); // what an item is grouped by (region and continent, or their stand-ins)
 
   // ---------- lessons ----------
   const nextLesson = () => deck().lessons.find(l => !DS().lessons[l.id]);
@@ -219,10 +303,12 @@
   // ---------- deck switcher ----------
   function drawDeckSwitch() {
     const now = Date.now();
-    const html = `<div class="seg deck-seg" role="tablist" aria-label="What to learn">${Object.values(DECKS).map(d => {
+    const btn = d => {
       const due = L.dueCodes(S.decks[d.id].cards, now, d.valid).length;
       return `<button role="tab" aria-selected="${d.id === deck().id}" class="${d.id === deck().id ? 'on' : ''}" data-act="deck" data-arg="${d.id}"
-        title="${due ? `${due} due for review` : ''}">${d.name}${due ? `<i class="due-dot"></i>` : ''}</button>`; }).join('')}</div>`;
+        title="${due ? `${due} due for review` : ''}">${d.name}${due ? `<i class="due-dot"></i>` : ''}</button>`; };
+    const all = Object.values(DECKS), geo = all.filter(d => d.country), more = all.filter(d => !d.country);
+    const html = `<div class="deck-rows" role="tablist" aria-label="What to learn"><div class="seg deck-seg">${geo.map(btn).join('')}</div><div class="seg deck-seg">${more.map(btn).join('')}</div></div>`;
     $('#deck-switch').innerHTML = html;
     $('#deckbar').innerHTML = html;
     document.title = `${deck().name} · Atlas`;
@@ -278,13 +364,13 @@
           <h2>${esc(next.title)}</h2><p class="muted">${next.continent} · ${plural(next.codes.length, d.one, d.many)}</p>${peek(next.codes)}</div>`
       : `<div tabindex="0" role="button" class="card action" data-go="#/learn"><span class="kicker">Lessons</span><h2>All ${d.lessons.length} done</h2><p class="muted">Keep them fresh with reviews and quizzes.</p></div>`;
     const quizCard = `<div tabindex="0" role="button" class="card action" data-act="quick" data-arg="10"><span class="kicker">Quick quiz</span><h2>10 random ${d.many}</h2>
-      <p class="muted">${kindName(d, quizCfg().kind)}, from anywhere in the world.</p></div>`;
+      <p class="muted">${kindName(d, quizCfg().kind)}, ${d.words.anywhere}.</p></div>`;
 
     const recent = DS().quizzes.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
     view.innerHTML = `
       <div class="page-head"><div><h1>${greet}</h1><p>${started ? `${d.name}: ${n.learning} learning, ${n.known} known and ${n.mastered} mastered, out of ${N}.` : `Learn all ${N} ${d.many} with short lessons, spaced reviews and quizzes.`}</p></div></div>
       <div class="grid g4">
-        <div class="card stat"><div class="label">${d.name} mastered</div><div class="value num">${n.mastered}<small>/ ${N}</small></div><div class="meter"><i style="width:${pct(n.mastered, N)}%"></i></div></div>
+        <div class="card stat"><div class="label">${cap(d.many)} mastered</div><div class="value num">${n.mastered}<small>/ ${N}</small></div><div class="meter"><i style="width:${pct(n.mastered, N)}%"></i></div></div>
         <div class="card stat"><div class="label">Due for review</div><div class="value num">${due.length}</div><div class="sub">${due.length ? 'Ready now' : upcoming ? `Next ${until(upcoming.due)}` : 'Nothing scheduled yet'}</div></div>
         <div class="card stat"><div class="label">Day streak</div><div class="value num">${streak}<small>${streak === 1 ? 'day' : 'days'}</small></div><div class="sub">${today ? 'Practised today' : streak ? 'Practise today to keep it' : 'Answer anything to start one'}</div></div>
         <div class="card stat"><div class="label">Today</div><div class="value num">${today}<small>/ ${goal}</small></div><div class="meter"><i style="width:${Math.min(100, pct(today, goal))}%;${today >= goal ? 'background:var(--good)' : ''}"></i></div></div>
@@ -292,8 +378,8 @@
       <div class="hero-actions section">${due.length ? reviewCard + lessonCard : lessonCard + reviewCard}${quizCard}</div>
       <div class="grid g2 section">
         <div class="card">
-          <div class="card-head"><h2>World progress</h2><a class="small muted" href="#/progress">Details</a></div>
-          ${D.CONTINENTS.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); const k = counts(ids);
+          <div class="card-head"><h2>${d.words.progress}</h2><a class="small muted" href="#/progress">Details</a></div>
+          ${d.conts.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); const k = counts(ids);
             return `<div class="continent-row"><span>${cn}</span>${mbar(ids)}<span class="n num">${k.known + k.mastered}/${ids.length}</span></div>`; }).join('')}
           <div style="margin-top:14px">${legend()}</div>
         </div>
@@ -305,8 +391,8 @@
           </div>
           <div class="card">
             <div class="card-head"><h2>Needs work</h2>${weak.length ? '<a class="small muted" href="#/weak">Practise these</a>' : ''}</div>
-            ${weak.length ? `<div class="row wrap" style="gap:10px">${weak.map(id => `<button class="plain-btn" data-act="detail" data-arg="${id}" data-list="${weak.join(',')}" data-tip="${esc(d.title(id))}">${d.id === 'cities' ? d.mini(id) : flag(d.country(id), 64, 40)}</button>`).join('')}</div>`
-              : `<div class="empty">${d.name} you miss will collect here so you can drill them.</div>`}
+            ${weak.length ? `<div class="row wrap" style="gap:10px">${weak.map(id => `<button class="plain-btn" data-act="detail" data-arg="${id}" data-list="${weak.join(',')}" data-tip="${esc(d.title(id))}">${d.thumb(id)}</button>`).join('')}</div>`
+              : `<div class="empty">${cap(d.many)} you miss will collect here so you can drill them.</div>`}
           </div>
         </div>
       </div>`;
@@ -317,10 +403,10 @@
     const d = deck(), now = Date.now(), due = L.dueCodes(DS().cards, now, d.valid), weak = L.weakest(DS().cards, 12, d.valid), next = nextLesson();
     const doneCount = d.lessons.filter(l => DS().lessons[l.id]).length;
     view.innerHTML = `
-      <div class="page-head"><div><h1>Learn ${d.many}</h1><p>Short lessons by region, reviews spaced out so they stick${d.groups.length ? `, and drills for ${d.many} people mix up` : ''}.</p></div></div>
+      <div class="page-head"><div><h1>Learn ${d.many}</h1><p>${d.words.lessonsBy}, reviews spaced out so they stick${d.groups.length ? `, and drills for ${d.many} people mix up` : ''}.</p></div></div>
       <div class="grid ${d.groups.length ? 'g3' : 'g2'}">
         <div class="card stack">
-          <div><h2>Daily review</h2><p class="muted small" style="margin-top:6px">${d.name} come back after 1, 3, 7, 16, 35 and 90 days. Miss one and it starts over.</p></div>
+          <div><h2>Daily review</h2><p class="muted small" style="margin-top:6px">${cap(d.many)} come back after 1, 3, 7, 16, 35 and 90 days. Miss one and it starts over.</p></div>
           <button class="btn ${due.length ? 'primary' : ''}" data-go="#/review" ${due.length ? '' : 'disabled'}>${due.length ? `Review ${plural(due.length, d.one, d.many)}` : 'Nothing due'}</button>
         </div>
         <div class="card stack">
@@ -334,7 +420,7 @@
       </div>
       <div class="section">
         <div class="section-head"><h2>Lessons</h2><span class="muted small">${doneCount} of ${d.lessons.length} done</span></div>
-        ${D.CONTINENTS.map(cn => `<div class="continent-block"><h3>${cn}</h3><div class="lesson-grid">${d.lessons.filter(l => l.continent === cn).map(l => {
+        ${(d.conts.every(cn => d.lessons.filter(l => l.continent === cn).length <= 1) ? [null] : d.conts).map(cn => `<div class="continent-block">${cn ? `<h3>${cn}</h3>` : ''}<div class="lesson-grid">${d.lessons.filter(l => !cn || l.continent === cn).map(l => {
           const k = counts(l.codes), done = DS().lessons[l.id], isNext = next && next.id === l.id;
           return `<div class="card lesson ${isNext ? 'next' : ''}" data-go="#/lesson/${l.id}" tabindex="0" role="link">
             <div class="top"><h3>${esc(l.title)}</h3>${done ? `<span class="done-mark">${check}Done</span>` : isNext ? '<span class="next-tag">Next</span>' : `<span class="faint small">${l.codes.length}</span>`}</div>
@@ -346,8 +432,8 @@
       ${d.groups.length ? `<div class="section" id="lookalikes">
         <div class="section-head"><h2>Look-alikes</h2><span class="muted small">Open a set to compare, then drill it</span></div>
         <div class="lesson-grid">${d.groups.map(g => `<div class="card group-card" data-go="#/group/${g.id}" tabindex="0" role="link">
-          <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.slice(0, 6).map(c => flag(c, 48, 30)).join('')}</div>
-          <div class="small faint">${g.codes.map(c => esc(d.id === 'capitals' ? C(c).capital : C(c).name)).join(', ')}</div></div>`).join('')}</div>
+          <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.slice(0, 6).map(d.groupArt).join('')}</div>
+          <div class="small faint">${g.codes.map(c => esc(d.title(c))).join(', ')}</div></div>`).join('')}</div>
       </div>` : ''}`;
   }
 
@@ -464,12 +550,12 @@
     const d = deck(), list = xs => xs.length <= 3 ? xs.join(', ') : `${xs.slice(0, 2).join(', ')} +${xs.length - 2}`;
     switch (q.scope) {
       case 'continents': return list(q.continents);
-      case 'regions': return list(q.subregions.map(id => D.SUBREGIONS.find(s => s.id === id).name));
+      case 'regions': return list(q.subregions.map(id => (d.subs.find(s => s.id === id) || { name: '?' }).name));
       case 'countries': return q.custom.length <= 3 ? q.custom.map(c => C(c).name).join(', ') : `${q.custom.length} chosen countries`;
       case 'groups': return `Look-alikes: ${list(d.groups.filter(g => q.groups.includes(g.id)).map(g => g.title))}`;
       case 'items': return q.label || `${plural(q.items.length, d.one, d.many)}`;
       case 'weak': return 'Weak spots';
-      default: return 'Whole world';
+      default: return d.words.world;
     }
   }
   const qLen = (q, n) => q.length === 'all' ? n : Math.min(q.length, n);
@@ -480,31 +566,33 @@
   function quizSetup() {
     const d = deck(), q = quizCfg();
     if (q.scope === 'groups' && !d.groups.length) q.scope = 'world';
-    if (q.scope === 'items') q.scope = 'world';
+    if (q.scope === 'items' || (q.scope === 'countries' && !d.country)) q.scope = 'world';
     const setQ = patch => { S.settings.quiz[d.id] = { ...q, ...patch }; save(); quizSetup(); };
     const codes = scopeCodes(q), n = qLen(q, codes.length);
     const best = DS().quizzes.filter(x => x.key === qKey(q)).sort((a, b) => b.correct / b.total - a.correct / a.total || a.ms - b.ms)[0];
     const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
     const countIn = f => d.items.filter(id => f(info(d, id))).length;
     const pickShown = () => { const f = L.norm(pickFilter); return D.COUNTRIES.filter(c => !f || L.norm([c.name, c.capital, c.subregionName, c.continent, ...c.aliases].join(' ')).includes(f)).map(c => c.code); };
-    const scopes = [['world', 'Whole world'], ['continents', 'Continents'], ['regions', 'Regions'], ['countries', 'Pick countries'], ...(d.groups.length ? [['groups', 'Look-alikes']] : []), ['weak', 'Weak spots']];
+    const scopes = [['world', d.words.world], ['continents', d.words.conts], ['regions', d.words.subs], ...(d.country ? [['countries', 'Pick countries']] : []), ...(d.groups.length ? [['groups', 'Look-alikes']] : []), ['weak', 'Weak spots']];
+    const subChip = s => `<button class="chip ${q.subregions.includes(s.id) ? 'on' : ''}" data-act="q-sub" data-arg="${s.id}">${esc(s.name)} <span class="faint">${countIn(c => c.subregion === s.id)}</span></button>`;
     const scopeBody = {
       world: `<p class="muted">All ${d.items.length} ${d.many}. Pick a length below for a random set.</p>`,
-      continents: `<div class="chips">${D.CONTINENTS.map(cn => `<button class="chip ${q.continents.includes(cn) ? 'on' : ''}" data-act="q-cont" data-arg="${cn}">${cn} <span class="faint">${countIn(c => c.continent === cn)}</span></button>`).join('')}</div>`,
-      regions: D.CONTINENTS.map(cn => `<div class="sub-group"><span class="faint">${cn}</span><div class="chips">${D.SUBREGIONS.filter(s => s.continent === cn && countIn(c => c.subregion === s.id)).map(s => `<button class="chip ${q.subregions.includes(s.id) ? 'on' : ''}" data-act="q-sub" data-arg="${s.id}">${esc(s.name)} <span class="faint">${countIn(c => c.subregion === s.id)}</span></button>`).join('')}</div></div>`).join(''),
+      continents: `<div class="chips">${d.conts.map(cn => `<button class="chip ${q.continents.includes(cn) ? 'on' : ''}" data-act="q-cont" data-arg="${cn}">${cn} <span class="faint">${countIn(c => c.continent === cn)}</span></button>`).join('')}</div>`,
+      regions: d.subs[0].continent ? d.conts.map(cn => `<div class="sub-group"><span class="faint">${cn}</span><div class="chips">${d.subs.filter(s => s.continent === cn && countIn(c => c.subregion === s.id)).map(subChip).join('')}</div></div>`).join('')
+        : `<div class="chips">${d.subs.map(subChip).join('')}</div>`,
       countries: `<div class="row wrap"><div class="search grow">${searchIcon}<input class="input" id="pick-q" placeholder="Search countries, capitals or regions" value="${esc(pickFilter)}"></div>
           <button class="btn" data-act="pick-all">Select shown</button><button class="btn ghost" data-act="pick-none">Clear</button></div>
           <div class="small muted" style="margin-top:10px">${q.custom.length} selected${d.id === 'cities' ? ` · ${plural(codes.length, 'city', 'cities')} in them` : ''}</div><div class="pick-list" id="pick-list"></div>`,
       groups: `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="q-groups-all">${q.groups.length === d.groups.length ? 'Clear all' : 'Select all sets'}</button></div>
-          <div class="chips">${d.groups.map(g => `<button class="chip ${q.groups.includes(g.id) ? 'on' : ''}" data-act="q-group" data-arg="${g.id}">${g.codes.slice(0, 3).map(c => flag(c, 24, 15)).join('')} ${esc(g.title)}</button>`).join('')}</div>`,
-      weak: `<p class="muted">${codes.length ? `Your ${codes.length} weakest ${d.many}, based on recent misses.` : `Nothing here yet. ${d.name} you miss will show up as weak spots.`}</p>`,
+          <div class="chips">${d.groups.map(g => `<button class="chip ${q.groups.includes(g.id) ? 'on' : ''}" data-act="q-group" data-arg="${g.id}">${g.codes.slice(0, 3).map(d.micro).join('')} ${esc(g.title)}</button>`).join('')}</div>`,
+      weak: `<p class="muted">${codes.length ? `Your ${codes.length} weakest ${d.many}, based on recent misses.` : `Nothing here yet. ${cap(d.many)} you miss will show up as weak spots.`}</p>`,
     }[q.scope];
 
     view.innerHTML = `
-      <div class="page-head"><div><h1>Quiz: ${d.many}</h1><p>Test yourself on any part of the world. Every answer counts toward your progress.</p></div></div>
+      <div class="page-head"><div><h1>Quiz: ${d.many}</h1><p>${d.words.quizSub} Every answer counts toward your progress.</p></div></div>
       <div class="quick">
-        <button data-act="quick" data-arg="10"><b>Random 10</b><span>${kindName(d, q.kind)}, whole world</span></button>
-        <button data-act="quick" data-arg="25"><b>Random 25</b><span>${kindName(d, q.kind)}, whole world</span></button>
+        <button data-act="quick" data-arg="10"><b>Random 10</b><span>${kindName(d, q.kind)}, ${d.words.world.toLowerCase()}</span></button>
+        <button data-act="quick" data-arg="25"><b>Random 25</b><span>${kindName(d, q.kind)}, ${d.words.world.toLowerCase()}</span></button>
         <button data-act="quick" data-arg="all"><b>All ${d.items.length}</b><span>${kindName(d, q.kind)}, the full set</span></button>
       </div>
       <div class="setup section">
@@ -592,7 +680,7 @@
     } else {
       const card = q.kind === 'card';
       body = `<div class="prompt"><div class="ask">${card ? d.ask.card : d.ask.type}</div><div class="stage ${d.textStage ? 'text' : ''}">${d.stage(q.code)}</div>${card ? '<div class="faint small" style="margin-top:12px">Type it, or press Space to reveal and grade yourself</div>' : ''}</div>
-        <form class="type-row" id="type-form" autocomplete="off"><input class="input" id="type-in" placeholder="${d.id === 'capitals' ? 'Capital city' : 'Country name'}" spellcheck="false" autocapitalize="off" autocomplete="off">
+        <form class="type-row" id="type-form" autocomplete="off"><input class="input" id="type-in" placeholder="${d.placeholder}" spellcheck="false" autocapitalize="off" autocomplete="off">
           <button class="btn primary" type="submit">Check</button></form>
         <div class="feedback-actions">${card ? '<button class="btn" data-act="reveal">Show answer <span class="kbd">Space</span></button>' : '<button class="btn ghost" data-act="dunno">I don\'t know</button>'}</div>`;
     }
@@ -611,7 +699,7 @@
     }
     // Load the next question's flags now so it appears instantly.
     const nx = s.queue[s.i + 1];
-    if (nx) for (const id of nx.choices || [nx.code]) new Image().src = `flags/${d.country(id)}.svg`;
+    if (nx && d.country) for (const id of nx.choices || [nx.code]) new Image().src = `flags/${d.country(id)}.svg`;
 
     keyHandler = e => {
       if (e.key === 'Escape') { e.preventDefault(); return quit(); }
@@ -657,7 +745,7 @@
     document.querySelectorAll('.choice').forEach(b => {
       const o = b.dataset.arg;
       b.classList.add(o === q.code ? 'correct' : o === id ? 'wrong' : 'dim');
-      if (d.flagGrid && q.kind === 'flag') b.insertAdjacentHTML('beforeend', `<span class="reveal-name">${esc(C(o).name)}</span>`);
+      if (d.flagGrid && q.kind === 'flag') b.insertAdjacentHTML('beforeend', `<span class="reveal-name">${esc(d.title(o))}</span>`);
     });
     // A wrong city pick on 'which country' was a country, not the city it stands for.
     settle(ok, d.said(id, q.kind), ok ? null : d.id === 'cities' && q.kind === 'name' ? countryChip(CITY(id).country) : d.chip(id));
@@ -754,11 +842,11 @@
       </div>
       ${uniqMiss.length ? `<div class="section"><div class="section-head"><h2>Missed</h2><span class="muted small">${plural(uniqMiss.length, d.one, d.many)}</span></div>
         <div class="miss-list">${uniqMiss.map(m => `<div class="card miss" data-act="detail" data-arg="${m.code}" data-list="${uniqMiss.map(x => x.code).join(',')}">
-          ${d.id === 'cities' ? flag(d.country(m.code), 56, 36) : flag(m.code, 72, 46)}
-          <div><div class="name">${esc(d.title(m.code))}</div>${d.id !== 'flags' ? `<div class="small muted">${esc(d.id === 'capitals' ? C(m.code).name : C(d.country(m.code)).name)}</div>` : ''}
+          ${d.missArt(m.code)}
+          <div><div class="name">${esc(d.title(m.code))}</div>${d.missSub(m.code) ? `<div class="small muted">${esc(d.missSub(m.code))}</div>` : ''}
           <div class="given">${m.said ? `You said ${esc(m.said)}` : 'Not answered'}</div></div></div>`).join('')}</div></div>` : ''}
       <div class="section"><div class="section-head"><h2>Where these stand</h2>${legend(shownCodes)}</div>
-        <div class="tiles" style="--tile:${d.id === 'flags' ? 120 : 140}px">${shownCodes.map(c => tile(c, shownCodes)).join('')}</div></div>
+        <div class="tiles" style="--tile:${d.tileW}px">${shownCodes.map(c => tile(c, shownCodes)).join('')}</div></div>
     </div>`;
     Object.assign(actions, {
       'retry-miss': () => startQuiz({ ...s.cfg, scope: 'items', items: uniqMiss.map(m => m.code), label: `${s.title} (missed)`, length: 'all' }, false),
@@ -779,13 +867,13 @@
   function browse(mode) {
     const d = deck();
     if (mode) B.mode = mode;
-    const hideLabel = `Hide ${{ flags: 'names', capitals: 'capitals', cities: 'countries' }[d.id]}`;
+    const hideLabel = `Hide ${d.hide}`;
     view.innerHTML = `
       <div class="page-head"><div><h1>Browse ${d.many}</h1><p>Every ${d.one}, labeled. Turn on <b>${hideLabel}</b> to test yourself as you scroll.</p></div>
-        <div class="seg">${[['area', 'By area'], ['country', 'By country'], ['all', `All ${d.many}`]].map(([id, t]) => `<button class="${B.mode === id ? 'on' : ''}" data-act="b-mode" data-arg="${id}">${t}</button>`).join('')}</div></div>
+        <div class="seg">${[['area', d.words.area], ['country', d.words.list], ['all', d.periodic ? 'Periodic table' : `All ${d.many}`]].map(([id, t]) => `<button class="${B.mode === id ? 'on' : ''}" data-act="b-mode" data-arg="${id}">${t}</button>`).join('')}</div></div>
       <div class="toolbar">
-        <div class="search">${searchIcon}<input class="input" id="b-q" placeholder="Search by ${d.id === 'cities' ? 'city, country' : 'country, capital'} or region  ( / )" value="${esc(B.q)}"></div>
-        <div class="chips">${['', ...D.CONTINENTS].map(cn => `<button class="chip ${B.cont === cn ? 'on' : ''}" data-act="b-cont" data-arg="${cn}">${cn || 'All'}</button>`).join('')}</div>
+        <div class="search">${searchIcon}<input class="input" id="b-q" placeholder="Search by ${d.searchHint}  ( / )" value="${esc(B.q)}"></div>
+        <div class="chips">${['', ...d.conts].map(cn => `<button class="chip ${B.cont === cn ? 'on' : ''}" data-act="b-cont" data-arg="${cn}">${cn || 'All'}</button>`).join('')}</div>
         <label class="toggle"><input type="checkbox" id="b-hide" ${B.hide ? 'checked' : ''}>${hideLabel}</label>
       </div>
       <div id="b-list"></div>`;
@@ -804,8 +892,10 @@
     const az = shown.slice().sort((a, b) => d.sortKey(a).localeCompare(d.sortKey(b)));
     const el = $('#b-list');
     if (!shown.length) { el.innerHTML = `<div class="empty card">No ${d.many} match that search.</div>`; return; }
-    if (B.mode === 'all') {
-      el.innerHTML = `<div class="muted small" style="margin-bottom:12px">${plural(az.length, d.one, d.many)}, A to Z</div><div class="tiles" style="--tile:${d.id === 'flags' ? 150 : 160}px">${az.map(id => tile(id, az)).join('')}</div>`;
+    if (B.mode === 'all' && d.periodic) {
+      el.innerHTML = periodicTable(d, new Set(shown));
+    } else if (B.mode === 'all') {
+      el.innerHTML = `<div class="muted small" style="margin-bottom:12px">${plural(az.length, d.one, d.many)}, ${d.country ? 'A to Z' : 'in order'}</div><div class="tiles" style="--tile:${d.browseW}px">${az.map(id => tile(id, az)).join('')}</div>`;
     } else if (B.mode === 'country') {
       const t = typeof d.table === 'function' ? d.table(B.hide) : d.table, rows = t.order ? shown.slice().sort(t.order) : az;
       let group = '';
@@ -817,15 +907,31 @@
         return `${head}<tr class="click" data-act="tile" data-arg="${id}" data-list="${list}" ${hidden ? 'data-hidden="1"' : ''}>${t.cells(id, hidden).map(c => `<td>${c}</td>`).join('')}
           <td>${levelPill(id)}${r && r.seen ? ` <span class="faint small num">${r.right}/${r.seen}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
     } else {
-      el.innerHTML = D.CONTINENTS.filter(cn => shown.some(id => info(d, id).continent === cn)).map(cn => {
+      el.innerHTML = d.conts.filter(cn => shown.some(id => info(d, id).continent === cn)).map(cn => {
         const cc = shown.filter(id => info(d, id).continent === cn);
         const all = d.items.filter(id => info(d, id).continent === cn);
         return `<div class="area"><div class="section-head"><h2>${cn}</h2><span class="muted small">${plural(cc.length, d.one, d.many)}</span></div>${mbar(all, 6)}
-          ${D.SUBREGIONS.filter(s => s.continent === cn && cc.some(id => info(d, id).subregion === s.id)).map(s => {
+          ${d.subs.filter(s => (!s.continent || s.continent === cn) && cc.some(id => info(d, id).subregion === s.id)).map(s => {
             const sc = cc.filter(id => info(d, id).subregion === s.id);
-            return `<h3>${esc(s.name)}</h3><div class="tiles" style="--tile:${d.id === 'flags' ? 150 : 160}px">${sc.map(id => tile(id, shown)).join('')}</div>`; }).join('')}</div>`;
+            return `<h3>${esc(s.name)}</h3><div class="tiles" style="--tile:${d.browseW}px">${sc.map(id => tile(id, shown)).join('')}</div>`; }).join('')}</div>`;
       }).join('');
     }
+  }
+
+  // The real 18-column layout. Cells outside the search or period filter fade instead of disappearing,
+  // so the table keeps its shape; Hide names blanks the names (symbols stay, as on a real table).
+  function periodicTable(d, shown) {
+    const list = d.items.filter(id => shown.has(id)).join(',');
+    const cellBtn = id => {
+      const e = EL(id), l = levelOf(id), hidden = B.hide && !B.revealed.has(id), row = e.fRow ? e.fRow + 8 : e.period, col = e.fRow ? e.z - (e.fRow === 1 ? 57 : 89) + 3 : e.group;
+      return `<button class="pt-cell fam-${e.family} ${shown.has(id) ? '' : 'out'}" style="grid-row:${row};grid-column:${col}" data-act="tile" data-arg="${id}" data-list="${list}" ${hidden ? 'data-hidden="1"' : ''}
+        data-tip="${hidden ? 'Hidden name' : `<b>${esc(e.name)}</b>`} · ${e.z}<br>${esc(e.subregionName)}<br>${l.name}"><i>${e.z}</i><b>${e.sym}</b><small>${hidden ? '&nbsp;' : esc(e.name)}</small><span class="lv m-${l.id}"></span></button>`;
+    };
+    const marker = (row, text) => `<div class="pt-mark" style="grid-row:${row};grid-column:3">${text}</div>`;
+    return `<div class="card pt-wrap"><div class="pt">${M.ELEMENTS.map(e => cellBtn(e.id)).join('')}${marker(6, '57–71')}${marker(7, '89–103')}
+      <div class="pt-gap" style="grid-row:8"></div></div>
+      <div class="pt-legend">${M.FAMILIES.map(f => `<span><i class="fam-${f.id}"></i>${esc(f.name)}</span>`).join('')}</div>
+      <div class="small faint" style="margin-top:8px">The bar under each cell shows how well you know it. ${legend()}</div></div>`;
   }
 
   // ---------- detail sheet ----------
@@ -887,14 +993,14 @@
         <div class="card-head"><h2>Every ${d.one}</h2>${legend(d.items)}</div>
         ${mbar(d.items, 12)}
         <div class="chips" style="margin:18px 0 16px">${[['', 'All'], ...L.LEVELS.map(l => [l.id, l.name])].map(([id, t]) => `<button class="chip ${wallFilter === id ? 'on' : ''}" data-act="wall" data-arg="${id}">${t}</button>`).join('')}</div>
-        ${D.CONTINENTS.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); return `<div style="margin-top:14px"><div class="small faint" style="margin-bottom:8px;font-weight:650">${cn}</div><div class="wall ${d.id === 'cities' ? 'text' : ''}">${ids.map(id => {
+        ${d.conts.map(cn => { const ids = d.items.filter(id => info(d, id).continent === cn); return `<div style="margin-top:14px"><div class="small faint" style="margin-bottom:8px;font-weight:650">${cn}</div><div class="wall ${d.wallCls}">${ids.map(id => {
           const l = levelOf(id), r = DS().cards[id];
-          return `<button class="${wallFilter && l.id !== wallFilter ? 'faded' : ''}" data-act="detail" data-arg="${id}" data-list="${ids.join(',')}" data-tip="<b>${esc(d.title(id))}</b>${d.id !== 'flags' ? ` · ${esc(info(d, id).name)}` : ''}<br>${l.name}${r && r.seen ? ` · ${r.right}/${r.seen} right` : ''}">${d.wall(id)}<i class="m-${l.id}"></i></button>`; }).join('')}</div></div>`; }).join('')}
+          return `<button class="${wallFilter && l.id !== wallFilter ? 'faded' : ''}" data-act="detail" data-arg="${id}" data-list="${ids.join(',')}" data-tip="<b>${esc(d.title(id))}</b>${d.wallSub ? ` · ${esc(d.wallSub(id))}` : ''}<br>${l.name}${r && r.seen ? ` · ${r.right}/${r.seen} right` : ''}">${d.wall(id)}<i class="m-${l.id}"></i></button>`; }).join('')}</div></div>`; }).join('')}
       </div>
 
       <div class="grid g2 section">
-        <div class="card"><div class="card-head"><h2>By region</h2><span class="small faint">known or mastered</span></div>
-          ${D.SUBREGIONS.map(s => { const ids = d.items.filter(id => info(d, id).subregion === s.id); if (!ids.length) return ''; const k = counts(ids);
+        <div class="card"><div class="card-head"><h2>${d.words.bySub}</h2><span class="small faint">known or mastered</span></div>
+          ${d.subs.map(s => { const ids = d.items.filter(id => info(d, id).subregion === s.id); if (!ids.length) return ''; const k = counts(ids);
             return `<div class="continent-row" style="grid-template-columns:170px 1fr 52px"><span class="small">${esc(s.name)}</span>${mbar(ids, 8)}<span class="n num">${k.known + k.mastered}/${ids.length}</span></div>`; }).join('')}
         </div>
         <div class="stack">
@@ -909,7 +1015,7 @@
           ${(histAll ? qs : qs.slice(0, 15)).map(q => `<tr><td class="small muted" style="white-space:nowrap">${new Date(q.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${new Date(q.ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</td>
             <td><div>${esc(q.label)}</div><div class="small faint">${kindName(d, q.kind)}</div></td>
             <td style="white-space:nowrap"><span class="score">${q.correct}/${q.total}</span> <span class="faint small num">${pct(q.correct, q.total)}%</span></td><td class="num muted">${dur(q.ms)}</td>
-            <td class="misses"><div class="mini-flags">${q.misses.slice(0, 10).map(m => `<button class="plain-btn" data-act="detail" data-arg="${m.code}" data-list="${q.misses.map(x => x.code).join(',')}" data-tip="${esc(d.title(m.code))}${m.said ? ` · you said ${esc(m.said)}` : ''}">${d.id === 'cities' ? d.mini(m.code) : flag(m.code, 30, 20)}</button>`).join('')}${q.misses.length > 10 ? `<span class="small faint">+${q.misses.length - 10}</span>` : ''}${q.misses.length ? '' : '<span class="small faint">None</span>'}</div></td></tr>`).join('')}
+            <td class="misses"><div class="mini-flags">${q.misses.slice(0, 10).map(m => `<button class="plain-btn" data-act="detail" data-arg="${m.code}" data-list="${q.misses.map(x => x.code).join(',')}" data-tip="${esc(d.title(m.code))}${m.said ? ` · you said ${esc(m.said)}` : ''}">${d.tiny(m.code)}</button>`).join('')}${q.misses.length > 10 ? `<span class="small faint">+${q.misses.length - 10}</span>` : ''}${q.misses.length ? '' : '<span class="small faint">None</span>'}</div></td></tr>`).join('')}
           </tbody></table>${qs.length > 15 && !histAll ? '<div style="text-align:center;margin-top:12px"><button class="btn ghost" data-act="hist-all">Show all</button></div>' : ''}`
           : '<div class="empty">No quizzes yet.</div>'}
       </div>`;
@@ -951,15 +1057,15 @@
       <div class="grid g2">
         <div class="card stack"><h2>Appearance</h2>
           <div class="seg">${[['dark', 'Dark'], ['light', 'Light']].map(([id, t]) => `<button class="${st.theme === id ? 'on' : ''}" data-act="theme" data-arg="${id}">${t}</button>`).join('')}</div></div>
-        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day, across flags, capitals and cities. It drives the goal meter on Home.</p>
+        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day, across every mode. It drives the goal meter on Home.</p>
           <div class="chips">${[10, 20, 30, 50, 100].map(g => `<button class="chip ${st.goal === g ? 'on' : ''}" data-act="goal" data-arg="${g}">${g}</button>`).join('')}</div></div>
-        <div class="card stack"><h2>Back up and restore</h2><p class="muted small">Export saves everything (progress, quiz history, lessons and notes for all three modes) to one file. Import replaces what's here with a file's contents.</p>
+        <div class="card stack"><h2>Back up and restore</h2><p class="muted small">Export saves everything (progress, quiz history, lessons and notes for every mode) to one file. Import replaces what's here with a file's contents.</p>
           <div class="row wrap"><button class="btn primary" data-act="export">Export progress</button><button class="btn" data-act="import">Import from file</button><input type="file" id="imp" accept="application/json,.json" hidden></div></div>
         <div class="card stack"><h2>Start over</h2><p class="muted small">Erases all progress, history and notes in every mode. Export first if you might want it back.</p>
           <div><button class="btn danger" data-act="reset">Reset all progress</button></div></div>
       </div>
       <div class="card section stack"><h2>About</h2>
-        <p class="muted">Three modes, switched at the top of the sidebar: <b>Flags</b> and <b>Capitals</b> cover 197 countries (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan); <b>Cities</b> covers ${D.CITIES.length} well-known cities that aren't national capitals. Each mode keeps its own progress, lessons and quiz history. Flag images come from flagcdn.com (public domain, sourced from Wikimedia Commons) and are stored with the app, so it works offline.</p>
+        <p class="muted">Five modes, switched at the top of the sidebar: <b>Flags</b> and <b>Capitals</b> cover 197 countries (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan); <b>Cities</b> covers ${D.CITIES.length} well-known cities that aren't national capitals; <b>Greek</b> is the 24-letter alphabet, with how each letter sounds and where you'll meet it; <b>Elements</b> is all 118 elements of the periodic table, by name and symbol. Each mode keeps its own progress, lessons and quiz history. Flag images come from flagcdn.com (public domain, sourced from Wikimedia Commons) and are stored with the app, so it works offline.</p>
         <p class="muted">Every answer, in any mode, updates that item's review schedule. A right answer moves it up one step, so it comes back after 1, 3, 7, 16, 35 and then 90 days. A miss sends it back to the start. Answering again before it's due counts toward your accuracy but doesn't skip steps. <b>Learning</b> items have been answered right at most once in a row; <b>Known</b> ones have passed a 1-day or 3-day review; <b>Mastered</b> ones have passed a 7-day review.</p>
         <p class="muted">Keyboard: <span class="kbd">1</span>–<span class="kbd">4</span> pick an answer, <span class="kbd">Enter</span> continue, <span class="kbd">Space</span> reveal in reviews, <span class="kbd">Esc</span> twice to leave a quiz, <span class="kbd">/</span> search in Browse, <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> step through cards.</p>
       </div>`;
@@ -1042,7 +1148,7 @@
     const t = e.target.closest && e.target.closest('[data-tip]');
     if (!t) return hideTip();
     tipEl.innerHTML = t.dataset.tip; tipEl.hidden = false;
-    const col = t.closest('.col'); document.querySelectorAll('.chart .cross').forEach(l => l.setAttribute('opacity', 0));
+    const col = t.closest('.chart .col'); document.querySelectorAll('.chart .cross').forEach(l => l.setAttribute('opacity', 0));
     if (col) col.querySelector('.cross').setAttribute('opacity', 1);
   });
   document.addEventListener('mousemove', e => {

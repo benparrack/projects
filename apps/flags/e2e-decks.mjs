@@ -1,0 +1,99 @@
+import { firefox } from '/home/ben/.npm/_npx/86170c4cd1c5da32/node_modules/playwright-core/index.mjs';
+import assert from 'assert';
+// The Greek and Elements decks. Run: python3 -m http.server 5192 (in this folder), then node e2e-decks.mjs [screenshot-dir]
+const shots = process.argv[2], url = process.env.URL || 'http://127.0.0.1:5192/';
+const b = await firefox.launch({ env: { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: '1' } });
+const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } });
+const p = await ctx.newPage();
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+const shot = async (n, full = false) => shots && (await p.waitForTimeout(350), p.screenshot({ path: `${shots}/${n}.png`, fullPage: full }));
+const st = () => p.evaluate(() => JSON.parse(JSON.stringify(flagsApp.state())));
+const ses = () => p.evaluate(() => { const s = flagsApp.session(); return s && { done: s.done, q: s.queue[s.i], answered: s.answered }; });
+
+await p.goto(url); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(300);
+const NAMES = await p.evaluate(() => ({ ...Object.fromEntries(MOREDATA.GREEK.map(g => [g.id, g.name])), ...Object.fromEntries(MOREDATA.ELEMENTS.map(e => [e.id, e.name])) }));
+
+async function answerOne(wrong) {
+  const { q } = await ses();
+  if (q.kind === 'name' || q.kind === 'flag') await p.click(`[data-act="pick"][data-arg="${wrong ? q.choices.find(c => c !== q.code) : q.code}"]`);
+  else if (q.kind === 'type') { await p.fill('#type-in', wrong ? 'zzzz' : NAMES[q.code].toLowerCase()); await p.press('#type-in', 'Enter'); }
+  else { await p.focus('#type-in'); await p.keyboard.press(' '); await p.waitForSelector('[data-act="grade"]'); await p.keyboard.press(wrong ? '1' : '2'); return q; }
+  await p.waitForSelector('.feedback');
+  return q;
+}
+async function runSession(miss = 0, shotAt = {}) {
+  for (let k = 0; k < 400; k++) {
+    const s = await ses(); if (!s || s.done) return;
+    if (shotAt[k]) await shot(shotAt[k]);
+    const q = await answerOne(k < miss);
+    if (shotAt[`fb${k}`]) await shot(shotAt[`fb${k}`]);
+    if (q.kind !== 'card') { await p.keyboard.press('Enter'); await p.waitForTimeout(60); }
+  }
+  throw new Error('session never ended');
+}
+
+for (const [deck, lesson, first, scopeArg] of [['greek', 'g0-1', 'Alpha', 'gv'], ['elements', 'e0-1', 'Hydrogen', 'noble']]) {
+  await p.click(`#deck-switch [data-act="deck"][data-arg="${deck}"]`); await p.waitForTimeout(150);
+  assert.equal((await st()).settings.deck, deck);
+  await shot(`${deck}-01-home`);
+  await p.goto(url + '#/learn'); await p.waitForTimeout(150); await shot(`${deck}-02-learn`, true);
+  // lesson: study, then practice with one miss
+  await p.goto(url + `#/lesson/${lesson}`); await p.waitForTimeout(150);
+  assert.match(await p.textContent('.study-card h1'), new RegExp(first));
+  await shot(`${deck}-03-study`);
+  await p.click('[data-act="lesson-practice"]'); await p.waitForSelector('.session');
+  await runSession(1, { 0: `${deck}-04-name`, 6: `${deck}-05-find`, fb0: `${deck}-06-miss` });
+  await p.waitForSelector('.results-hero'); await shot(`${deck}-07-lesson-done`, true);
+  let d = (await st()).decks[deck];
+  assert(d.lessons[lesson], 'lesson done');
+  assert.equal(Object.keys(d.cards).length, 6);
+  // quiz scoped to a second-level group (vowels / noble gases), typed answers
+  await p.goto(url + '#/quiz'); await p.waitForTimeout(150);
+  await p.click('[data-act="q-scope"][data-arg="regions"]');
+  await p.click(`[data-act="q-sub"][data-arg="${scopeArg}"]`);
+  await p.click('[data-act="q-kind"][data-arg="type"]');
+  await p.click('[data-act="q-len"][data-arg="all"]');
+  await shot(`${deck}-08-quiz-setup`);
+  await p.click('[data-act="q-start"]'); await p.waitForSelector('.session');
+  await shot(`${deck}-09-type`);
+  await runSession(1);
+  await p.waitForSelector('.results-hero'); await shot(`${deck}-10-results`, true);
+  d = (await st()).decks[deck];
+  assert.equal(d.quizzes.length, 1); assert.equal(d.quizzes[0].total, 7); assert.equal(d.quizzes[0].correct, 6);
+  // typos are forgiven, other names are not
+  // browse in every mode, with names hidden
+  for (const m of ['area', 'country', 'all']) {
+    await p.goto(url + '#/browse'); await p.click(`[data-act="b-mode"][data-arg="${m}"]`); await p.waitForTimeout(120);
+    await shot(`${deck}-11-browse-${m}`, true);
+  }
+  await p.check('#b-hide'); await p.waitForTimeout(100);
+  const hidden = await p.locator('[data-hidden="1"]').count();
+  assert(hidden > 0, 'names hidden');
+  await p.locator('[data-hidden="1"]').first().click(); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-hidden="1"]').count(), hidden - 1, 'click reveals one');
+  await shot(`${deck}-12-browse-hidden`, true);
+  await p.uncheck('#b-hide');
+  await p.locator(deck === 'elements' ? '.pt-cell' : '.tile').first().click(); await p.waitForSelector('.sheet');
+  await shot(`${deck}-13-detail`);
+  await p.keyboard.press('Escape');
+  await p.goto(url + '#/progress'); await p.waitForTimeout(150); await shot(`${deck}-14-progress`, true);
+  // look-alikes drill
+  await p.goto(url + '#/group/' + (deck === 'greek' ? 'gr0' : 'el1')); await p.waitForTimeout(150); await shot(`${deck}-15-group`);
+  await p.keyboard.press('Enter'); await p.waitForSelector('.session'); await runSession(0); await p.waitForSelector('.results-hero');
+}
+
+// matching: typos and aliases pass, a different name doesn't
+const m = await p.evaluate(() => [Logic.greekMatch.matches('sigmma', 'sigma'), Logic.greekMatch.matches('mu', 'nu'), Logic.elementMatch.matches('aluminum', 'Al'),
+  Logic.elementMatch.matches('sulphur', 'S'), Logic.elementMatch.matches('magnesium', 'Mn'), Logic.elementMatch.matches('flourine', 'F')]);
+assert.deepEqual(m, [true, false, true, true, false, true]);
+
+// phone size
+await p.setViewportSize({ width: 390, height: 844 });
+await p.goto(url + '#/'); await p.waitForTimeout(150); await shot('phone-home');
+await p.goto(url + '#/browse'); await p.waitForTimeout(150); await shot('phone-table');
+await p.click('.deckbar [data-act="deck"][data-arg="greek"]'); await p.waitForTimeout(150);
+assert.equal((await st()).settings.deck, 'greek');
+
+assert.deepEqual(errs, []);
+await b.close();
+console.log('e2e-decks passed');

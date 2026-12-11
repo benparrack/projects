@@ -2,7 +2,8 @@
 const assert = require('assert');
 const fs = require('fs');
 global.window = globalThis;
-require('./data.js');
+require("./data.js");
+require("./decks.js");
 require('./logic.js');
 const D = FLAGDATA, L = Logic, DAY = L.DAY;
 
@@ -122,3 +123,31 @@ assert.throws(() => L.migrate({ cards: [] })); assert.throws(() => L.migrate('no
 assert.deepEqual(L.migrate({}), L.fresh());
 
 console.log('all tests passed');
+
+// Greek and elements decks
+{
+  const M = MOREDATA;
+  assert.equal(M.GREEK.length, 24); assert.equal(new Set(M.GREEK.map(g => g.upper + g.lower)).size, 24);
+  assert.equal(M.ELEMENTS.length, 118); assert.equal(new Set(M.ELEMENTS.map(e => e.sym)).size, 118); assert.equal(new Set(M.ELEMENTS.map(e => e.name)).size, 118);
+  for (const e of M.ELEMENTS) assert(e.tip && e.continent && M.FAMILIES.some(f => f.id === e.family), e.sym);
+  // every element has its own cell in the 18-column layout, f-block in two rows of 15
+  const cells = M.ELEMENTS.map(e => e.fRow ? `f${e.fRow}:${e.z}` : `${e.period}:${e.group}`);
+  assert.equal(new Set(cells).size, 118);
+  assert.equal(M.ELEMENTS.filter(e => e.fRow).length, 30);
+  assert.deepEqual(['Fe', 'Au', 'Og', 'La'].map(s => [M.ELEMENT_BY_ID[s].period, M.ELEMENT_BY_ID[s].group]), [[4, 8], [6, 11], [7, 18], [6, null]]);
+  for (const g of [...M.GREEK_GROUPS]) for (const c of g.codes) assert(M.GREEK_BY_ID[c], c);
+  for (const g of [...M.EL_GROUPS]) for (const c of g.codes) assert(M.ELEMENT_BY_ID[c], c);
+  assert.equal(L.GREEK_LESSONS.flatMap(l => l.codes).length, 24); assert.equal(L.ELEMENT_LESSONS.flatMap(l => l.codes).length, 118);
+  assert(L.ELEMENT_LESSONS.every(l => l.codes.length <= 7));
+  // distractors: never the answer, no repeats, look-alikes first
+  for (let i = 0; i < 50; i++) { const d = L.poolDistractors('Mg', 3, Math.random, { Mg: ['Mn', 'Mo'] }, M.ELEMENTS, M.ELEMENT_BY_ID); assert(!d.includes('Mg') && new Set(d).size === 3 && d.includes('Mn') && d.includes('Mo')); }
+  // typed answers
+  assert(L.greekMatch.matches('Omicorn', 'omicron')); assert(!L.greekMatch.matches('mu', 'nu')); assert(L.greekMatch.matches('ksi', 'xi'));
+  assert(L.elementMatch.matches('Aluminum', 'Al')); assert(L.elementMatch.matches('cesium', 'Cs')); assert(!L.elementMatch.matches('magnesium', 'Mn'));
+  // old saves gain the new decks without losing anything
+  const up = L.migrate({ v: 2, decks: { flags: { cards: { fr: { box: 3, due: 5, seen: 1, right: 1, last: 1, hist: '1' } } } } });
+  assert(up.decks.flags.cards.fr && up.decks.greek && up.decks.elements);
+  const ok = L.migrate({ v: 2, decks: { elements: { cards: { Fe: { box: 2 }, fr: { box: 2 } } } }, settings: { deck: 'elements' } });
+  assert.deepEqual(Object.keys(ok.decks.elements.cards), ['Fe']); assert.equal(ok.settings.deck, 'elements');
+}
+console.log('deck tests passed');

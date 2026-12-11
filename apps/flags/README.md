@@ -1,10 +1,10 @@
 # Atlas
 
-Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), their capitals, and
-191 well-known cities that aren't capitals. Quiz yourself and track what you know over time. Static files, no build,
+Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), their capitals,
+191 well-known cities that aren't capitals, the Greek alphabet and the periodic table. Quiz yourself and track what you know over time. Static files, no build,
 works offline.
 
-Three modes, switched at the top of the sidebar (or the bar at the top on a phone). Every screen below works the same in
+Five modes, switched at the top of the sidebar (or the bar at the top on a phone). Every screen below works the same in
 each, and each mode keeps its own progress, lessons, notes and quiz history:
 
 - **Flags**: name the flag, find the flag among 4, or type the country.
@@ -13,6 +13,14 @@ each, and each mode keeps its own progress, lessons, notes and quiz history:
   and a "Not the biggest city" drill.
 - **Cities**: see a city and pick or type its country, or see a country and pick which city is in it. Each city has a
   one-line "known for" note, and wrong options always come from different countries.
+
+- **Greek**: the 24 letters, capital and small. Name the letter, find it among 4, or type its name. Each has how it
+  sounds and where you'll meet it (π, Σ, Δ, λ, μ...). Four lessons of six, plus 8 look-alike sets (η/n, ν/v, ρ/p, ζ/ξ,
+  the two O's...). Quiz scopes: sets of six, vowels or consonants.
+- **Elements**: all 118, by symbol and name. Name the element, find its symbol, or type it (Aluminum/Aluminium,
+  Sulfur/Sulphur and Cesium/Caesium all count). 19 lessons in atomic-number order, 10 look-alike sets (the Latin
+  symbols, Mg/Mn/Mo, the C, N, P, S and T symbols...), a one-line fact for every element, and Browse shows a real
+  periodic table coloured by family (Hide names turns it into a blank-table test). Quiz scopes: periods or families.
 
 - **Home**: mastered count, reviews due, day streak, today vs your daily goal, next lesson, quick quiz, progress per
   continent, recent quizzes, flags that need work.
@@ -54,6 +62,8 @@ Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La 
 
 ## Test
 
+- `node e2e-decks.mjs [screenshot-dir]` (same server): the Greek and Elements decks: a lesson, a typed quiz on one
+  family, every Browse mode with Hide names, the periodic table, detail sheet, look-alike drill, and phone size.
 - `node test.js`: data (197 countries, every flag file, look-alike codes, cities), spaced repetition, typed-answer
   matching for countries and capitals, quiz building, lessons, streaks, and upgrading old saved progress.
 - `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through upgrading flags-only
@@ -64,6 +74,7 @@ Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La 
 
 ## Files
 
+- `decks.js`: the Greek letters and the elements (with their table positions and families), and their look-alike sets.
 - `data.js`: countries (code, name, region, capital, tips, aliases), flag and capital look-alike sets, and cities.
 - `logic.js`: pure logic (scheduling, matching, distractors, lessons, streaks), shared by the app and `test.js`.
 - `app.js`: the UI. Hash routes, one saved state object (`flags.v1` in localStorage, holding `decks.flags`,
