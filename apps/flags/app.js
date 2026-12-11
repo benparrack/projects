@@ -324,7 +324,9 @@
 
   // ---------- router ----------
   let keyHandler = null, session = null, sessionTick = null;
-  const ROUTES = { '': home, learn, lesson: lessonView, group: groupView, review: startReview, weak: startWeak,
+  // #/deck/<id> (from the Pursuits hub) switches mode, then shows Home.
+  const openDeck = id => { if (DECKS[id] && id !== S.settings.deck) { S.settings.deck = id; save(); } location.replace('#/'); };
+  const ROUTES = { '': home, deck: openDeck, learn, lesson: lessonView, group: groupView, review: startReview, weak: startWeak,
     quiz: quizSetup, play: playView, results: resultsView, browse, progress, settings };
   function route() {
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');

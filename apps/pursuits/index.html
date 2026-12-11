@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pursuits</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="mark" href="#/"><img src="icon.svg" alt="" width="22" height="22">Pursuits</a>
+    <nav aria-label="Main">
+      <a href="#/" data-nav="today">Today</a>
+      <a href="#/goals" data-nav="goals">Goals</a>
+      <a href="#/review" data-nav="review">Review</a>
+    </nav>
+  </div>
+</header>
+<main id="view" tabindex="-1"></main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="seed.js"></script>
+<script src="logic.js"></script>
+<script src="/skills-data.js" onerror="window.SKILLS = []"></script>
+<script src="app.js"></script>
+</body>
+</html>

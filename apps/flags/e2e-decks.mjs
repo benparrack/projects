@@ -87,6 +87,10 @@ const m = await p.evaluate(() => [Logic.greekMatch.matches('sigmma', 'sigma'), L
   Logic.elementMatch.matches('sulphur', 'S'), Logic.elementMatch.matches('magnesium', 'Mn'), Logic.elementMatch.matches('flourine', 'F')]);
 assert.deepEqual(m, [true, false, true, true, false, true]);
 
+// deep link from Pursuits: #/deck/<id> switches mode, then shows Home
+await p.goto(url + '#/deck/elements'); await p.waitForTimeout(200);
+assert.equal((await st()).settings.deck, 'elements'); assert(p.url().endsWith('#/'));
+
 // phone size
 await p.setViewportSize({ width: 390, height: 844 });
 await p.goto(url + '#/'); await p.waitForTimeout(150); await shot('phone-home');

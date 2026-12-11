@@ -11,7 +11,7 @@ This directory is mainly just me playing around with Claude Code and testing its
 | [claude_usage_analyst](apps/claude_usage_analyst) | Local dashboard for my own Claude Code usage and cost |
 | [crux](apps/crux) | Climbing logbook PWA: sessions, projects, grade stats |
 | [daily_learning](apps/daily_learning) | Daily learning page |
-| [atlas](apps/flags) | Learn all 197 world flags, capitals and 191 major cities: lessons, spaced review, look-alike drills, quizzes, progress |
+| [atlas](apps/flags) | Learn world flags, capitals, 191 major cities, the Greek alphabet and the periodic table: lessons, spaced review, look-alike drills, quizzes, progress |
 | [fieldguide](apps/fieldguide) | Turns a code folder into a readable course, served as a book |
 | [freelance](apps/freelance) | Freelance gig notes |
 | [grocery_deals](apps/grocery_deals) | Weekly Swedish grocery offers matched against my shopping list |
@@ -19,9 +19,10 @@ This directory is mainly just me playing around with Claude Code and testing its
 | [internship_bot](apps/internship_bot) | Finds and applies to Summer 2027 internships (systemd timers) |
 | [limber](apps/limber) | Daily stretching coach with push reminders |
 | [mission_control](apps/mission_control) | Terminal dashboard: system stats, weather, and more |
+| [pursuits](apps/pursuits) | My life to-do list as a hub: three things for today, every goal's next step, weekly review, opens the other apps |
 | [notify_when](apps/notify_when) | Watch any page or API, get a phone push when a condition is true |
 | [rise](apps/rise) | Wake-up system for morning classes (iPhone alarms from my schedule) |
-| [skill_wheel](apps/skill_wheel) | Spin a wheel, learn one new skill a week |
+| [skills](apps/skills) | Catalog of 64 skills, each with a four-stage guide and milestones to tick (was Skill Wheel) |
 | [tally](https://github.com/benparrack/tally) | Calorie and weight tracker with accounts and real-time sync. Own repo (private), cloned at `apps/tally/` |
 
 ## games/
