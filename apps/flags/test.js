@@ -119,7 +119,15 @@ assert.deepEqual(v2.decks.flags.lessons, { neu1: { done: 3, acc: 90 } }); assert
 assert.deepEqual(v2.activity, { '2026-12-01': 12 });
 assert.equal(v2.settings.theme, 'light'); assert.equal(v2.settings.goal, 50); assert.equal(v2.settings.deck, 'flags');
 assert.deepEqual(v2.settings.quiz, { flags: { scope: 'world', kind: 'type', length: 20 } });
-for (const k of ['capitals', 'cities']) assert.deepEqual(v2.decks[k], { cards: {}, quizzes: [], lessons: {}, notes: {}, all: { runs: [], current: null } });
+for (const k of ['capitals', 'cities']) assert.deepEqual(v2.decks[k], { cards: {}, quizzes: [], lessons: {}, notes: {}, activity: {}, all: { runs: [], current: null } });
+// each mode counts its own answers per day; saves from before that seed today from the items answered today
+{
+  const t = Date.now(), today = L.dayKey(t);
+  const card = last => ({ box: 1, due: 0, seen: 1, right: 1, last, hist: '1' });
+  const s = L.migrate({ v: 2, decks: { greek: { cards: { alpha: card(t), beta: card(t), gamma: card(t - 3 * 86400000) } }, nato: { activity: { [today]: 9, junk: 4, '2026-01-02': -1 } } } });
+  assert.deepEqual(s.decks.greek.activity, { [today]: 2 }); assert.deepEqual(s.decks.nato.activity, { [today]: 9 }); assert.deepEqual(s.decks.flags.activity, {});
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(s))), s, 'loads unchanged');
+}
 assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(v2))), v2, 'v2 loads unchanged');
 v2.decks.cities.cards['new-york'] = { box: 2, due: 1, seen: 1, right: 1, last: 1, hist: '1' }; v2.decks.cities.cards.fr = { box: 2 };
 assert.deepEqual(Object.keys(L.migrate(v2).decks.cities.cards), ['new-york'], 'each deck keeps only its own ids');

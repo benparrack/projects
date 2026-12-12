@@ -43,7 +43,7 @@ and Name them all games:
 - **Solar system**: the Sun, planets, dwarf planets and the big moons, each a shaded disc in its real colour with a
   one-line clue. Quizzes go both ways: which body is this, and which clue is about it.
 
-- **Home**: mastered count, reviews due, day streak, today vs your daily goal, next lesson, quick quiz, progress per
+- **Home**: mastered count, reviews due, day streak (any mode), today's answers in this mode vs your daily goal, next lesson, quick quiz, progress per
   continent, recent quizzes, flags that need work.
 - **Learn**
   - **Lessons**: 38 short lessons, one per region (split into chunks of 7 or fewer). Study each flag (big flag, capital,
@@ -72,7 +72,7 @@ and Name them all games:
   (tip, capital, your answer history, next review, look-alikes, notes); arrow keys step through.
 - **Progress**: every flag coloured by level (New, Learning, Known, Mastered), mastery per region, a 20-week activity
   heatmap, the quiz score trend, and the full quiz history.
-- **Settings**: dark or light, daily goal (shared by all modes), export/import a JSON backup of everything, reset (two
+- **Settings**: dark or light, daily goal (answers per day, the same target for each mode), export/import a JSON backup of everything, reset (two
   clicks; a copy is kept in storage).
 
 Typed answers forgive small typos, swapped letters, accents, "St." for "Saint", and common aliases (Ivory Coast, Czech

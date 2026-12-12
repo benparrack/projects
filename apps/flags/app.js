@@ -35,11 +35,16 @@
   save(); // writes the upgraded shape once, so other windows read the same thing
   const deck = () => DECKS[S.settings.deck];
   const DS = () => S.decks[S.settings.deck];
+  // Every answer counts towards today, for the whole app (streak, heatmap) and for this mode (Home's Today).
+  function count(n, now = Date.now()) {
+    const k = L.dayKey(now);
+    S.activity[k] = (S.activity[k] || 0) + n;
+    DS().activity[k] = (DS().activity[k] || 0) + n;
+  }
   function answer(id, ok) {
     const now = Date.now();
     DS().cards[id] = L.record(DS().cards[id], ok, now);
-    const k = L.dayKey(now);
-    S.activity[k] = (S.activity[k] || 0) + 1;
+    count(1, now);
     save();
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -656,7 +661,8 @@
   // ---------- home ----------
   function home() {
     const d = deck(), now = Date.now(), due = L.dueCodes(DS().cards, now, d.valid);
-    const n = counts(d.items), N = d.items.length, today = S.activity[L.dayKey(now)] || 0, goal = S.settings.goal;
+    const n = counts(d.items), N = d.items.length, today = DS().activity[L.dayKey(now)] || 0, goal = S.settings.goal;
+    const allToday = S.activity[L.dayKey(now)] || 0;
     const streak = L.streak(S.activity, now), next = nextLesson(), weak = L.weakest(DS().cards, 8, d.valid);
     const hour = new Date().getHours();
     const greet = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -682,8 +688,8 @@
       <div class="grid g4">
         <div class="card stat"><div class="label">${cap(d.many)} mastered</div><div class="value num">${n.mastered}<small>/ ${N}</small></div><div class="meter"><i style="width:${pct(n.mastered, N)}%"></i></div></div>
         <div class="card stat"><div class="label">Due for review</div><div class="value num">${due.length}</div><div class="sub">${due.length ? 'Ready now' : upcoming ? `Next ${until(upcoming.due)}` : 'Nothing scheduled yet'}</div></div>
-        <div class="card stat"><div class="label">Day streak</div><div class="value num">${streak}<small>${streak === 1 ? 'day' : 'days'}</small></div><div class="sub">${today ? 'Practised today' : streak ? 'Practise today to keep it' : 'Answer anything to start one'}</div></div>
-        <div class="card stat"><div class="label">Today</div><div class="value num">${today}<small>/ ${goal}</small></div><div class="meter"><i style="width:${Math.min(100, pct(today, goal))}%;${today >= goal ? 'background:var(--good)' : ''}"></i></div></div>
+        <div class="card stat"><div class="label">Day streak</div><div class="value num">${streak}<small>${streak === 1 ? 'day' : 'days'}</small></div><div class="sub">${allToday ? 'Practised today' : streak ? 'Practise today to keep it' : 'Answer anything to start one'}</div></div>
+        <div class="card stat"><div class="label">Today in ${esc(d.name)}</div><div class="value num">${today}<small>/ ${goal}</small></div><div class="meter"><i style="width:${Math.min(100, pct(today, goal))}%;${today >= goal ? 'background:var(--good)' : ''}"></i></div>${allToday > today ? `<div class="sub">${allToday} across all modes</div>` : ''}</div>
       </div>
       <div class="hero-actions section">${due.length ? reviewCard + lessonCard : lessonCard + reviewCard}${quizCard}</div>
       <div class="grid g2 section">
@@ -1486,7 +1492,7 @@
       const fresh = ids.filter(id => !found.has(id));
       if (!fresh.length) return say(`You already have ${esc(ans(ids[0]))}.`, 'muted');
       for (const id of fresh) { found.add(id); cur.found.push(id); }
-      const k = L.dayKey(Date.now()); S.activity[k] = (S.activity[k] || 0) + fresh.length;
+      count(fresh.length);
       save();
       fresh.forEach(fill);
       $('#wm-count').textContent = found.size;
@@ -1536,7 +1542,7 @@
       <div class="grid g2">
         <div class="card stack"><h2>Appearance</h2>
           <div class="seg">${[['dark', 'Dark'], ['light', 'Light']].map(([id, t]) => `<button class="${st.theme === id ? 'on' : ''}" data-act="theme" data-arg="${id}">${t}</button>`).join('')}</div></div>
-        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day, across every mode. It drives the goal meter on Home.</p>
+        <div class="card stack"><h2>Daily goal</h2><p class="muted small">Answers per day in each mode. It drives the Today meter on each mode's Home.</p>
           <div class="chips">${[10, 20, 30, 50, 100].map(g => `<button class="chip ${st.goal === g ? 'on' : ''}" data-act="goal" data-arg="${g}">${g}</button>`).join('')}</div></div>
         <div class="card stack"><h2>Back up and restore</h2><p class="muted small">Export saves everything (progress, quiz history, lessons and notes for every mode) to one file. Import replaces what's here with a file's contents.</p>
           <div class="row wrap"><button class="btn primary" data-act="export">Export progress</button><button class="btn" data-act="import">Import from file</button><input type="file" id="imp" accept="application/json,.json" hidden></div></div>

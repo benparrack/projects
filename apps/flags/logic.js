@@ -213,10 +213,12 @@
   const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID, countries: D.BY_CODE, states: ST.STATE_BY_ID,
     greek: M.GREEK_BY_ID, elements: M.ELEMENT_BY_ID, nato: X.NATO_BY_ID, morse: X.MORSE_BY_ID, roman: X.ROMAN_BY_ID, si: X.SI_BY_ID,
     currencies: D.BY_CODE, languages: X.LANGUAGE_BY_ID, solar: X.SOLAR_BY_ID };
-  const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {}, all: { runs: [], current: null } }])),
+  const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {}, activity: {}, all: { runs: [], current: null } }])),
     activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} } });
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = x => Number.isFinite(+x) ? +x : 0;
+  // Answers per day ({ '2026-12-11': 14 }), kept for the whole app and for each mode.
+  const cleanActivity = a => Object.fromEntries(Object.entries(isObj(a) ? a : {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)]));
   function cleanDeck(d, valid) {
     if (!isObj(d)) d = {};
     for (const k of ['cards', 'lessons', 'notes']) if (d[k] !== undefined && !isObj(d[k])) throw new Error(`bad ${k}`);
@@ -229,7 +231,13 @@
         misses: (Array.isArray(q.misses) ? q.misses : []).filter(m => isObj(m) && valid[m.code])
           .map(m => ({ code: m.code, said: typeof m.said === 'string' ? m.said : D.BY_CODE[m.given] ? D.BY_CODE[m.given].name : null })) }));
     return { cards, quizzes, lessons: Object.fromEntries(Object.entries(d.lessons || {}).filter(([, v]) => isObj(v))),
-      notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')), all: cleanAll(d.all, valid) };
+      notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')),
+      activity: d.activity === undefined ? seedToday(cards) : cleanActivity(d.activity), all: cleanAll(d.all, valid) };
+  }
+  // Modes only started counting their own answers on 2026-12-11; until then, today's count is the items answered today.
+  function seedToday(cards) {
+    const today = dayKey(Date.now()), n = Object.values(cards).filter(r => r.last && dayKey(r.last) === today).length;
+    return n ? { [today]: n } : {};
   }
   // Name them all: finished or given-up games, and the one in progress (paused whenever you leave the page).
   function cleanAll(m, valid) {
@@ -253,7 +261,7 @@
     if (!DECK_IDS[settings.deck]) settings.deck = 'flags';
     for (const k of Object.keys(settings.quiz)) if (!DECK_IDS[k] || !isObj(settings.quiz[k])) delete settings.quiz[k];
     return { v: 2, decks: Object.fromEntries(Object.entries(DECK_IDS).map(([k, valid]) => [k, cleanDeck(decks[k], valid)])),
-      activity: Object.fromEntries(Object.entries(isObj(s.activity) ? s.activity : {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)])),
+      activity: cleanActivity(s.activity),
       settings };
   }
 

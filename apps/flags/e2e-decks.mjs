@@ -141,6 +141,17 @@ const m = await p.evaluate(() => [Logic.greekMatch.matches('sigmma', 'sigma'), L
   Logic.elementMatch.matches('sulphur', 'S'), Logic.elementMatch.matches('magnesium', 'Mn'), Logic.elementMatch.matches('flourine', 'F')]);
 assert.deepEqual(m, [true, false, true, true, false, true]);
 
+// Home's Today counts only this mode's answers
+const todays = [];
+for (const k of ['greek', 'solar', 'nato']) {
+  await p.goto(url + '#/deck/' + k); await p.waitForTimeout(150);
+  const want = (await st()).decks[k].activity[await p.evaluate(() => Logic.dayKey(Date.now()))] || 0;
+  assert.equal(parseInt(await p.locator('.stat:has-text("Today in") .value').innerText()), want, `${k} Today`);
+  todays.push(want);
+}
+assert.equal(new Set(todays).size, 3, `modes have their own counts: ${todays}`);
+await shot('today-per-mode');
+
 // deep link from Pursuits: #/deck/<id> switches mode, then shows Home
 await p.goto(url + '#/deck/elements'); await p.waitForTimeout(200);
 assert.equal((await st()).settings.deck, 'elements'); assert(p.url().endsWith('#/'));
