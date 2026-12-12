@@ -487,9 +487,9 @@
       ...(() => { const m = L.matcher(ST.STATES.flatMap(s => [s.name, ...s.aliases].map(n => [n, s.id]))); return { match: (t, id) => m.matches(t, id), find: t => m.find(t) }; })(),
       subtitle: id => `Capital ${USS(id).capital} · ${USS(id).subregionName}`, tip: id => USS(id).tip,
       facts: id => [['Capital', USS(id).capital], ['Nickname', USS(id).nickname], ['Postal code', USS(id).id.toUpperCase()], ['Division', USS(id).subregionName]],
-      search: id => [USS(id).name, USS(id).capital, USS(id).nickname, ...USS(id).aliases], searchHint: 'state, capital or nickname', placeholder: 'State name',
+      search: id => [USS(id).name, USS(id).capital, USS(id).nickname, id.toUpperCase(), ...USS(id).aliases], searchHint: 'state, capital or nickname', placeholder: 'State name',
       answers: id => [USS(id).name, ...USS(id).aliases],
-      all: { type: 'a state', hint: 'Postal codes like CA or NY count.' },
+      all: { type: 'a state', hint: 'Full names only: abbreviations like CA or NY don\'t count.' },
     }),
     nato: poolDeck({
       id: 'nato', name: 'Phonetic', one: 'code word', many: 'code words', list: X.NATO, byId: X.NATO_BY_ID, conts: X.NATO_CONTS, subs: X.NATO_SUBS,

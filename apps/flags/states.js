@@ -61,8 +61,8 @@
     ['or', 'Oregon', 'Salem', 'pac', 'Beaver State', 'On the Pacific between California and Washington. The capital is Salem, not Portland.'],
     ['wa', 'Washington', 'Olympia', 'pac', 'Evergreen State', 'The northwest corner, on Puget Sound. Seattle is the biggest city, Olympia the capital.'],
   ];
-  // Other names people type: the postal code (always), and a few more.
-  const ALIASES = { wa: ['Washington State'], ma: ['Mass'], ri: ['Rhode Island and Providence Plantations'] };
+  // Other full names that count. No abbreviations: postal codes (CA, NY) and short forms are never accepted.
+  const ALIASES = { wa: ['Washington State'], ri: ['Rhode Island and Providence Plantations'] };
 
   // States people mix up on a map, with what tells them apart.
   const LOOKALIKES = [
@@ -82,7 +82,7 @@
 
   const div = Object.fromEntries(DIVISIONS.map(d => [d.id, d]));
   const STATES = ROWS.map(([id, name, capital, division, nickname, tip]) => ({
-    id, name, capital, nickname, tip, aliases: [id.toUpperCase(), ...(ALIASES[id] || [])],
+    id, name, capital, nickname, tip, aliases: ALIASES[id] || [],
     subregion: division, subregionName: div[division].name, continent: div[division].continent,
   }));
   const STATE_BY_ID = Object.fromEntries(STATES.map(s => [s.id, s]));

@@ -210,10 +210,10 @@ assert.deepEqual(L.migrate({}), L.fresh());
   assert.equal(L.guess(cur, 'dollar', none), null, 'a bare "dollar" is too vague'); assert.equal(L.guess(cur, 'peso', none), null);
   assert.deepEqual(L.guess(cur, 'cfa franc', none).ids.length, 14);
   assert(L.guess(cur, 'us dollar', none).ids.includes('pa'), 'Panama uses the US dollar too');
-  // US states: postal codes count, but "ne" waits in case it becomes Nevada or New York
+  // US states: full names only, never postal codes or short forms
   const st = L.answerIndex(ST.STATES.flatMap(s => [s.name, ...s.aliases].map(n => [n, s.id])));
-  assert.deepEqual(L.guess(st, 'CA', none), { ids: ['ca'], wait: true }, '"ca" may still become "california"'); assert.equal(L.guess(st, 'tx', none).wait, false);
-  assert.equal(L.guess(st, 'ne', none).wait, true); assert.equal(L.guess(st, 'texas', none).wait, false);
+  for (const ab of ['CA', 'ny', 'TX', 'wa', 'Mass', 'Calif']) { assert.equal(L.guess(st, ab, none), null, ab); assert.equal(st.match.find(ab), null, `${ab} even with Enter`); }
+  assert.equal(L.guess(st, 'texas', none).wait, false); assert.deepEqual(L.guess(st, 'washington state', none).ids, ['wa']);
   assert.equal(L.guess(st, 'virginia', none).wait, false, '"west virginia" does not start with "virginia"');
   // the new decks start empty and keep their place in saved progress
   for (const k of ['countries', 'states', 'nato', 'morse', 'roman', 'si', 'currencies', 'languages', 'solar']) assert(L.fresh().decks[k], k);

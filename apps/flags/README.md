@@ -28,7 +28,7 @@ and Name them all games:
   it, find it among 4 maps, or type it. Its Name them all is the world map (it replaced the old World map tab, and keeps
   its games).
 - **US states**: the 50 on a US map (Alaska and Hawaii inset), with capitals and nicknames in the detail sheet. Lessons
-  by census division, 12 look-alike sets (the Dakotas, Vermont/New Hampshire, the Four Corners...). Postal codes count.
+  by census division, 12 look-alike sets (the Dakotas, Vermont/New Hampshire, the Four Corners...). Full names only: postal codes and other abbreviations don't count.
 - **Phonetic**: the NATO alphabet (Alfa, Bravo... Alfa and Juliett as spelled officially; Alpha and Juliet count).
 - **Morse**: 26 letters and 10 digits drawn as dots and dashes, with a Play button that sounds each one. Look-alikes are
   the codes that are each other backwards (A/N, D/U...).
@@ -61,7 +61,7 @@ and Name them all games:
 - **Name them all**: name every item in the mode from memory against a stopwatch. Each one fills in the moment it's
   typed right (no Enter): green on the map for Countries and US states, its cell in a blank periodic table for Elements,
   and its blank under its group for everything else (blanks show a hint where one helps: the flag, the country, the
-  Greek letter, the code). Abbreviations count (UK, DRC, UAE, USA, NZ, KSA, CA, NY...). When what you've typed could
+  Greek letter, the code). Abbreviations count (UK, DRC, UAE, USA, NZ, KSA...), except in US states, which takes full names only. When what you've typed could
   still become something else ("uk" for Ukraine, "niger" for Nigeria) or a longer name ("us" for "usa"), it waits for
   a short pause instead; Enter takes it at once and forgives small typos. One answer can fill many blanks (typing "euro"
   in Currencies fills all 27 countries that use it). The stopwatch starts with your first key and pauses when you leave
