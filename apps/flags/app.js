@@ -170,6 +170,7 @@
   }
   const check = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const cross = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const chevL = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', chevR = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
   const searchIcon = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
   const MIXED = ['Mixed', 'All three, shuffled'];
   const kindName = (d, k) => (d.kinds[k] || MIXED)[0];
@@ -639,7 +640,7 @@
   const openMap = () => { if (S.settings.deck !== 'countries') { S.settings.deck = 'countries'; save(); } location.replace('#/all'); };
   const openDeck = id => { if (DECKS[id] && id !== S.settings.deck) { S.settings.deck = id; save(); } location.replace('#/'); };
   const ROUTES = { '': home, deck: openDeck, learn, lesson: lessonView, group: groupView, review: startReview, weak: startWeak,
-    quiz: quizSetup, all: nameAll, map: openMap, play: playView, results: resultsView, browse, progress, settings };
+    quiz: quizSetup, all: nameAll, map: openMap, country: countryPage, play: playView, results: resultsView, browse, progress, settings };
   function route() {
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
     if (name !== 'play' && session && !session.done) endSession();
@@ -1281,7 +1282,8 @@
         ${r && r.hist ? `<div><div class="small faint" style="margin-bottom:6px">Last ${r.hist.length} answers, oldest first · last seen ${ago(r.last)}</div><div class="row" style="gap:4px">${r.hist.split('').map(x => `<i style="width:14px;height:14px;border-radius:3px;background:${x === '1' ? 'var(--good)' : 'var(--bad)'}" data-tip="${x === '1' ? 'Right' : 'Missed'}"></i>`).join('')}</div></div>` : ''}
         ${looks.length ? `<div><div class="small faint" style="margin-bottom:8px">Easy to mix up with</div><div class="lookalikes" style="justify-content:flex-start">${looks.map(o => `<button data-act="d-go" data-arg="${o}">${d.look(o)}</button>`).join('')}</div></div>` : ''}
         <div class="note-box" style="max-width:none"><label for="d-note">Your memory hook</label><textarea id="d-note" class="input" rows="2" placeholder="Anything that helps you remember it">${esc(DS().notes[code] || '')}</textarea></div>
-        ${groups.length ? `<div class="row wrap">${groups.map(g => `<a class="btn" href="#/group/${g.id}">Compare: ${esc(g.title)}</a>`).join('')}</div>` : ''}
+        ${groups.length || d.country ? `<div class="row wrap">${groups.map(g => `<a class="btn" href="#/group/${g.id}">Compare: ${esc(g.title)}</a>`).join('')}
+          ${d.country ? `<a class="btn" href="#/country/${d.country(code)}" data-go="#/country/${d.country(code)}">${mini(d.country(code))} ${esc(C(d.country(code)).name)}: country page</a>` : ''}</div>` : ''}
         ${list.length > 1 ? `<div class="faint small" style="text-align:center">${i + 1} of ${list.length} · use the arrow keys</div>` : ''}
       </div></div>`;
     $('#d-note').addEventListener('input', e => setNote(code, e.target.value));
@@ -1532,6 +1534,128 @@
     allZoom = null; DS().all.current = null; save();
     nameAll();
     if (done) toast(allEnd.best ? `Every ${d.one}, and a new best time` : `Every ${d.one} named`);
+  }
+
+  // ---------- country pages: everything Atlas knows about one country, and what you know of it ----------
+  // Not tied to a mode: the flag, map, capital, currency, languages and cities side by side, with your level in each
+  // mode that asks about them. #/country lists them all (search, continent, click the map); #/country/<code> is one.
+  const AZ = D.COUNTRIES.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => c.code);
+  const LANGS_OF = {};
+  for (const l of X.LANGUAGES) for (const c of l.countries) (LANGS_OF[c] ||= []).push(l.id);
+  const lvl = (m, id) => L.level(S.decks[m].cards[id]);
+  const cpLink = code => `<a class="chip cp-chip" href="#/country/${code}">${mini(code)}<span>${esc(C(code).name)}</span></a>`;
+  const CP_MODES = [['flags', 'Flags', c => 'Its flag'], ['capitals', 'Capitals', c => c.capital], ['countries', 'Countries', c => 'Where it is'],
+    ['currencies', 'Currencies', c => CUR(c.code).name]];
+  let cpQ = '', cpCont = '';
+
+  function countryPage(code) {
+    if (!code) return countryIndex();
+    if (!D.BY_CODE[code]) return go('#/country');
+    const c = C(code), i = AZ.indexOf(code), prev = AZ[(i + AZ.length - 1) % AZ.length], next = AZ[(i + 1) % AZ.length];
+    const cities = D.CITIES_OF[code] || [], langs = LANGS_OF[code] || [], cur = CUR(code);
+    const sharesCur = COUNTRY_CODES.filter(o => o !== code && CUR(o).iso === cur.iso).sort((a, b) => C(a).name.localeCompare(C(b).name));
+    const where = c.subregionName === c.continent ? c.continent : `${c.subregionName}, ${c.continent}`; // not "South America, South America"
+    const bare = s => L.norm(s).replace(/ /g, ''), others = c.fullAliases.filter(a => bare(a) !== bare(c.name)); // not "Cote dIvoire" for Côte d'Ivoire
+    const pill = (m, id) => { const l = lvl(m, id); return `<span class="level-pill"><i class="m-${l.id}"></i>${l.name}</span>`; };
+    const score = (m, id) => { const r = S.decks[m].cards[id]; return r && r.seen ? `${r.right} of ${r.seen} right` : 'Not asked yet'; };
+    const mixups = (list, title) => list.length ? `<div class="cp-mix"><div class="small faint">${title}</div>${list.map(g => `<div class="cp-mix-row">
+        <p class="small"><b>${esc(g.title)}</b>${g.tip ? `: ${esc(g.tip)}` : ''}</p><div class="chips">${g.codes.filter(o => o !== code).map(cpLink).join('')}</div></div>`).join('')}</div>` : '';
+    const groupsOf = (deckId, key = code) => DECKS[deckId].groups.filter(g => g.codes.includes(key) && g.codes.length <= 8);
+    const notes = [...CP_MODES.map(([m, name]) => [name, S.decks[m].notes[code]]), ...cities.map(id => [CITY(id).name, S.decks.cities.notes[id]])].filter(([, t]) => t);
+    const known = cities.filter(id => ['known', 'mastered'].includes(lvl('cities', id).id)).length;
+    view.innerHTML = `
+      <div class="cp-top">
+        <a class="btn ghost" href="#/country">${chevL} All countries</a>
+        <div class="row" style="gap:8px"><span class="small faint num">${i + 1} of ${AZ.length}</span>
+          <a class="btn ghost icon" href="#/country/${prev}" aria-label="Previous: ${esc(C(prev).name)}" title="${esc(C(prev).name)} (left arrow)">${chevL}</a>
+          <a class="btn ghost icon" href="#/country/${next}" aria-label="Next: ${esc(C(next).name)}" title="${esc(C(next).name)} (right arrow)">${chevR}</a></div>
+      </div>
+      <div class="cp-head">
+        <div class="cp-flag">${flag(code, 210, 140, 'lg', `Flag of ${c.name}`)}</div>
+        <div><h1>${esc(c.name)}</h1>
+          <p class="muted">${esc(where.replace(', ', ' · '))}${others.length ? ` · also ${others.map(esc).join(', ')}` : ''}</p>
+          <div class="cp-quick">
+            <div><span>Capital</span><b>${esc(c.capital)}</b></div>
+            <div><span>Currency</span><b>${esc(cur.name)} <small class="faint">${cur.iso}</small></b></div>
+            <div><span>Languages</span><b>${langs.length ? langs.map(l => esc(LG(l).name)).join(', ') : '<em class="cp-none">None of the 60</em>'}</b></div>
+          </div></div>
+      </div>
+      <div class="cp-grid section">
+        <div class="card cp-map">${regionMap('world', code, 640, 400, 'stage-map')}</div>
+        <div class="card"><div class="card-head"><h2>What you know</h2></div>
+          <div class="cp-modes">${CP_MODES.map(([m, name, what]) => `<button class="cp-mode" data-act="cp-open" data-arg="${m}:${code}" title="Open in ${name}">
+            <span><b>${name}</b><small>${esc(what(c))}</small></span><span class="cp-score small muted">${score(m, code)}</span>${pill(m, code)}</button>`).join('')}
+            ${cities.length ? `<div class="cp-mode static"><span><b>Cities</b><small>${plural(cities.length, 'well-known city', 'well-known cities')}</small></span>
+              <span class="cp-score small muted">${known} known</span><span class="level-pill">${cities.map(id => `<i class="m-${lvl('cities', id).id}" title="${esc(CITY(id).name)}: ${lvl('cities', id).name}"></i>`).join('')}</span></div>` : ''}
+          </div>
+          <p class="small faint" style="margin-top:12px">Click a row to open it in that mode.</p></div>
+      </div>
+      <div class="cp-facts section">
+        <div class="card stack"><div class="card-head"><h2>Flag</h2><button class="btn ghost small-btn" data-act="cp-open" data-arg="flags:${code}">Open in Flags</button></div>
+          ${c.tip ? `<p>${esc(c.tip)}</p>` : ''}${mixups(groupsOf('flags'), 'Flags it gets mixed up with')}</div>
+        <div class="card stack"><div class="card-head"><h2>Capital: ${esc(c.capital)}</h2><button class="btn ghost small-btn" data-act="cp-open" data-arg="capitals:${code}">Open in Capitals</button></div>
+          ${c.capitalAliases.length ? `<p class="small muted">Also counts: ${c.capitalAliases.map(esc).join(', ')}</p>` : ''}
+          ${c.capitalTip ? `<p>${esc(c.capitalTip)}</p>` : ''}${mixups(groupsOf('capitals'), 'Capitals it gets mixed up with')}
+          ${!c.capitalTip && !groupsOf('capitals').length ? '<p class="muted small">No well-known trap here.</p>' : ''}</div>
+        <div class="card stack"><div class="card-head"><h2>Where it is</h2><button class="btn ghost small-btn" data-act="cp-open" data-arg="countries:${code}">Open in Countries</button></div>
+          <p>In ${esc(where)}.</p>${mixups(groupsOf('countries'), 'Shapes and places it gets mixed up with')}</div>
+        <div class="card stack"><div class="card-head"><h2>Currency</h2><button class="btn ghost small-btn" data-act="cp-open" data-arg="currencies:${code}">Open in Currencies</button></div>
+          <p><b>${esc(cur.name)}</b> <span class="faint">${cur.iso}</span></p>
+          ${sharesCur.length ? `<div class="small faint">Also used in ${sharesCur.length === 1 ? 'one other country' : `${sharesCur.length} other countries`}</div><div class="chips">${sharesCur.map(cpLink).join('')}</div>` : '<p class="muted small">Only used here.</p>'}</div>
+        <div class="card stack"><div class="card-head"><h2>Languages</h2></div>
+          ${langs.length ? `<div class="cp-langs">${langs.map(l => `<button class="cp-lang" data-act="cp-open" data-arg="languages:${l}" title="Open in Languages"><b lang="${l}">${esc(LG(l).native)}</b>
+            ${LG(l).native === LG(l).name ? '' : `<span>${esc(LG(l).name)}</span>`}<small class="faint" lang="${l}">${esc(LG(l).hello)}</small>${pill('languages', l)}</button>`).join('')}</div>`
+            : '<p class="muted small">None of the 60 languages in the Languages mode is official here.</p>'}</div>
+        <div class="card stack"><div class="card-head"><h2>Cities</h2></div>
+          ${cities.length ? `<div class="cp-cities">${cities.map(id => `<button class="cp-city" data-act="cp-open" data-arg="cities:${id}" title="Open in Cities">
+            <span><b>${esc(CITY(id).name)}</b><small class="muted">${esc(CITY(id).note)}</small></span>${pill('cities', id)}</button>`).join('')}</div>`
+            : '<p class="muted small">None of the well-known cities in the Cities mode is here. The capital is the one to know.</p>'}</div>
+      </div>
+      ${notes.length ? `<div class="card section"><div class="card-head"><h2>Your memory hooks</h2></div><div class="cp-notes">${notes.map(([w, t]) => `<div><span class="small faint">${esc(w)}</span><p>${esc(t)}</p></div>`).join('')}</div></div>` : ''}`;
+    actions['cp-open'] = arg => { const [m, id] = arg.split(':'); setDeck(m); openDetail(id, [id]); };
+    keyHandler = e => {
+      if (e.target.matches('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowLeft') go(`#/country/${prev}`);
+      if (e.key === 'ArrowRight') go(`#/country/${next}`);
+    };
+  }
+
+  function countryIndex() {
+    const m = MAPS.world;
+    const hay = Object.fromEntries(AZ.map(code => { const c = C(code);
+      return [code, L.norm([c.name, ...c.fullAliases, c.capital, ...c.capitalAliases, CUR(code).name, CUR(code).iso, ...(LANGS_OF[code] || []).map(l => LG(l).name),
+        ...(D.CITIES_OF[code] || []).map(id => CITY(id).name)].join(' | '))]; }));
+    const dots = code => CP_MODES.map(([md]) => `<i class="m-${lvl(md, code).id}"></i>`).join('');
+    view.innerHTML = `
+      <div class="page-head"><div><h1>Country pages</h1><p>Everything about each country in one place: flag, map, capital, currency, languages and cities, and how well you know each.</p></div></div>
+      <div class="row wrap" style="gap:10px">
+        <div class="search grow"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="cp-q" class="input" placeholder="Search by country, capital, currency, language or city  ( / )" value="${esc(cpQ)}" autocomplete="off" spellcheck="false" aria-label="Search countries"></div>
+        <div class="chips">${['', ...D.CONTINENTS].map(cn => `<button class="chip ${cpCont === cn ? 'on' : ''}" data-act="cp-cont" data-arg="${esc(cn)}">${cn || 'All'}</button>`).join('')}</div>
+      </div>
+      <div class="card wm-wrap section cp-world">
+        <svg class="wm-map" id="cp-map" viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="World map: click a country to open its page">
+          <path class="wm-other" d="${m.other}"/>${AZ.map(code => m.shapes[code] ? `<path class="wm-c" data-c="${code}" data-go="#/country/${code}" data-tip="${esc(C(code).name)}" d="${m.shapes[code]}"/>` : '').join('')}
+          ${AZ.map(code => m.dots[code] ? `<circle class="wm-dot" data-c="${code}" data-go="#/country/${code}" data-tip="${esc(C(code).name)}" cx="${m.dots[code][0]}" cy="${m.dots[code][1]}" r="5"/>` : '').join('')}</svg>
+      </div>
+      <div class="small faint section" id="cp-count" style="margin-bottom:10px"></div>
+      <div class="cp-tiles" id="cp-tiles"></div>
+      <div class="row wrap small faint" style="margin-top:16px;gap:14px"><span>The four dots on each country are Flags, Capitals, Countries and Currencies:</span>${legend()}</div>`;
+    const draw = () => {
+      const q = L.norm(cpQ), hits = AZ.filter(code => (!cpCont || C(code).continent === cpCont) && (!q || hay[code].includes(q)));
+      $('#cp-tiles').innerHTML = hits.map(code => `<a class="cp-tile" href="#/country/${code}">${flag(code, 54, 36)}<span><b>${esc(C(code).name)}</b><small class="muted">${esc(C(code).capital)}</small></span>
+        <span class="cp-dots" aria-hidden="true">${dots(code)}</span></a>`).join('') || `<div class="empty">No country matches "${esc(cpQ)}".</div>`;
+      $('#cp-count').textContent = `${plural(hits.length, 'country', 'countries')}${cpCont || q ? ' match' : ', A to Z'}`;
+      const set = new Set(hits), filtered = !!(q || cpCont);
+      for (const el of view.querySelectorAll('#cp-map [data-c]')) el.classList.toggle('found', filtered && set.has(el.dataset.c));
+      return hits;
+    };
+    draw();
+    const input = $('#cp-q');
+    input.addEventListener('input', () => { cpQ = input.value; draw(); });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { const h = draw(); if (h.length) go(`#/country/${h[0]}`); } if (e.key === 'Escape') { input.value = cpQ = ''; draw(); } });
+    actions['cp-cont'] = cn => { cpCont = cn; const y = scrollY; countryIndex(); scrollTo(0, y); };
+    keyHandler = e => { if (e.key === '/' && e.target !== input) { e.preventDefault(); input.focus(); input.select(); } };
   }
 
   // ---------- settings ----------

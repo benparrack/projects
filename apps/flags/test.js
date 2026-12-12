@@ -235,6 +235,11 @@ assert.deepEqual(L.migrate({}), L.fresh());
   for (const ab of ['CA', 'ny', 'TX', 'wa', 'Mass', 'Calif']) { assert.equal(L.guess(st, ab, none), null, ab); assert.equal(st.match.find(ab), null, `${ab} even with Enter`); }
   assert.equal(L.guess(st, 'texas', none).wait, false); assert.deepEqual(L.guess(st, 'washington state', none).ids, ['wa']);
   assert.equal(L.guess(st, 'virginia', none).wait, false, '"west virginia" does not start with "virginia"');
+  // country pages: every language's countries are real, and the big ones are where they should be
+  for (const l of X.LANGUAGES) { assert(l.countries.length && l.countries.every(c => D.BY_CODE[c]), `${l.id} countries`); assert.equal(new Set(l.countries).size, l.countries.length); }
+  const langsOf = c => X.LANGUAGES.filter(l => l.countries.includes(c)).map(l => l.id);
+  for (const [c, l] of [['ar', 'es'], ['mx', 'es'], ['br', 'pt'], ['sn', 'fr'], ['ie', 'en'], ['ie', 'ga'], ['ch', 'de'], ['ch', 'fr'], ['ch', 'it'], ['in', 'hi'], ['eg', 'ar'], ['nz', 'mi']])
+    assert(langsOf(c).includes(l), `${l} in ${c}`);
   // the new decks start empty and keep their place in saved progress
   for (const k of ['countries', 'states', 'nato', 'morse', 'roman', 'si', 'currencies', 'languages', 'solar']) assert(L.fresh().decks[k], k);
 }

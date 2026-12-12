@@ -277,6 +277,38 @@ assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched
   await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForSelector('#wm-in'); assert.equal(await p.locator('#wm-count').innerText(), '0');
 }
 
+// ---- country pages: search, the map, arrow keys, and opening a mode from a page ----
+{
+  await p.goto(url + '#/country'); await p.waitForSelector('#cp-q');
+  assert.equal(await p.locator('.cp-tile').count(), 197);
+  await p.keyboard.press('/'); await p.keyboard.type('yen');
+  assert.equal(await p.locator('.cp-tile').count(), 1, 'search finds Japan by its currency');
+  await p.keyboard.press('Enter'); await p.waitForSelector('.cp-head');
+  assert.equal(await p.evaluate(() => location.hash), '#/country/jp');
+  const text = await p.locator('#view').innerText();
+  for (const t of ['Japan', 'Tokyo', 'Japanese yen', 'JPY', '日本語', 'Osaka']) assert(text.includes(t), `Japan page shows ${t}`);
+  assert.doesNotMatch(text, /undefined|NaN|\[object/);
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(100); assert.equal(await p.evaluate(() => location.hash), '#/country/jo', 'next is Jordan');
+  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100); assert.equal(await p.evaluate(() => location.hash), '#/country/jp');
+  // a row opens that mode's detail sheet (and switches to it)
+  await p.click('[data-act="cp-open"][data-arg="capitals:jp"]'); await p.waitForSelector('.sheet');
+  assert.equal((await st()).settings.deck, 'capitals'); assert.match(await p.locator('.sheet h1').innerText(), /Tokyo/);
+  await shot('32-country-sheet');
+  // ...and every sheet links back to the country page
+  await p.click('.sheet a[href="#/country/jp"]'); await p.waitForSelector('.cp-head'); assert(await p.locator('#modal').isHidden());
+  // every page renders, with the map zoomed to it
+  for (const code of await p.evaluate(() => FLAGDATA.COUNTRIES.map(c => c.code))) {
+    await p.goto(url + `#/country/${code}`);
+    assert.equal(await p.locator('.cp-map .hl, .cp-map .hl-ring').count() > 0, true, `${code} map`);
+  }
+  assert.doesNotMatch(await p.locator('#view').innerText(), /undefined|NaN/);
+  await p.goto(url + '#/country'); await p.fill('#cp-q', ''); await p.click('[data-act="cp-cont"][data-arg="Oceania"]');
+  assert.equal(await p.locator('.cp-tile').count(), 14);
+  await p.locator('#cp-map [data-c="au"]').click(); await p.waitForSelector('.cp-head'); assert.equal(await p.evaluate(() => location.hash), '#/country/au', 'the map opens a page');
+  await shot('33-country-page', true);
+  await p.goto(url + '#/country'); await p.click('[data-act="cp-cont"][data-arg=""]');
+}
+
 // ---- phone size ----
 await p.setViewportSize({ width: 390, height: 844 });
 await p.goto(url + '#/settings'); await p.click('[data-act="theme"][data-arg="dark"]');
@@ -295,6 +327,9 @@ await shot('22-phone-quiz'); await answerOne(true); await shot('22b-phone-quiz-w
 await p.goto(url + '#/browse/area'); await p.waitForTimeout(200); await shot('23-phone-browse');
 await p.goto(url + '#/map'); await p.type('#wm-in', 'peru'); await p.waitForTimeout(150); await shot('27-phone-world-map');
 assert.equal(await p.locator('.wm-c.found').count(), 1);
+await p.goto(url + '#/country/br'); await p.waitForSelector('.cp-head'); await shot('28-phone-country');
+assert(await p.locator('[data-nav="settings"]').isVisible() && await p.locator('[data-nav="country"]').isVisible(), 'all eight tabs on a phone');
+const navR = await p.locator('[data-nav="settings"]').boundingBox(); assert(navR.x + navR.width <= 390, 'Settings fits on screen');
 
 assert.deepEqual(errs, []);
 console.log('e2e passed');

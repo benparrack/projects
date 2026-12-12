@@ -68,6 +68,13 @@ and Name them all games:
   in Currencies fills all 27 countries that use it). The stopwatch starts with your first key and pauses when you leave
   the page; a game in progress survives a reload. Give up shows the misses in red. Maps zoom with the buttons,
   Ctrl+scroll or a double-click, and drag to pan. Best time and recent games are kept per mode.
+- **Country pages** (not tied to a mode): everything about one country in one place. Its flag, a map zoomed to it,
+  capital (with other accepted names and the classic traps), currency (and every other country that uses it), the
+  languages from the Languages mode spoken there, its well-known cities, the look-alike sets it's in for flags,
+  capitals and shapes, and your memory hooks from every mode. "What you know" shows your level in Flags, Capitals,
+  Countries, Currencies and each city; click a row to open it in that mode. Left and right arrows step A to Z. The
+  index searches by country, capital, currency, language or city, filters by continent, and the map is clickable.
+  Every detail sheet in a country mode links to its page.
 - **Browse**: by area (continent, then region), by country (A to Z table with capital and progress), or all flags.
   Search by name, capital or region; **Hide names** turns the page into a self-test. Click any flag for its detail sheet
   (tip, capital, your answer history, next review, look-alikes, notes); arrow keys step through.
@@ -104,7 +111,7 @@ full names: no abbreviations or cut-down forms (Kuwait City, not Kuwait; Washing
   upgrading old saved progress.
 - `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through upgrading flags-only
   progress, then in each mode a lesson, quizzes with misses and a retry, reviews, drills, Browse and Progress, plus
-  export/reset/import, switching modes mid-quiz, a full Countries Name them all game (typing all 197, with a reload midway), and
+  export/reset/import, switching modes mid-quiz, country pages (search, arrows, every page, opening a mode), a full Countries Name them all game (typing all 197, with a reload midway), and
   phone size. It imports
   playwright-core from the npx cache (see the path at the top); if that cache updates, point it at a copy whose
   `browsers.json` Firefox revision is in `~/.cache/ms-playwright/`.

@@ -271,8 +271,23 @@
     ['afroasiatic', 'Afro-Asiatic'], ['nigercongo', 'Niger-Congo'], ['turkic', 'Turkic and Mongolic'], ['sinotibetan', 'Sino-Tibetan'],
     ['japonic', 'Japanese and Korean'], ['austroasiatic', 'Southeast Asian (Austroasiatic, Tai)'], ['austronesian', 'Austronesian'],
     ['other', 'Isolates and others']]);
+  // Countries where each language is official, national or the main language (for the country pages). Regional
+  // languages list the country they're spoken in (Welsh: UK, Navajo and Hawaiian: USA, Cantonese: China).
+  const LANG_COUNTRIES = {
+    en: 'gb us ie ca au nz in pk ng gh ke ug tz za zm zw bw na mw sl lr gm cm rw bi ss sd sz ls mu sc sg ph mt jm bs bb tt gy bz ag dm gd kn lc vc fj pg sb vu ws to ki tv nr mh fm pw',
+    de: 'de at ch li lu be', nl: 'nl be sr', sv: 'se fi', no: 'no', da: 'dk', is: 'is',
+    es: 'es mx gt hn sv ni cr pa cu do co ve ec pe bo py cl ar uy gq',
+    fr: 'fr be ch lu mc ca ht sn ml bf ne ci gn bj tg cm ga cg cd cf td mg dj km rw bi sc vu gq',
+    it: 'it sm va ch', pt: 'pt br ao mz gw cv st tl gq', ro: 'ro md', la: 'va',
+    ru: 'ru by kz kg', uk: 'ua', pl: 'pl', cs: 'cz', ga: 'ie', cy: 'gb', el: 'gr cy', hu: 'hu', fi: 'fi', eu: 'es',
+    ar: 'eg sa iq ma dz tn ly sd sy jo lb ae qa bh kw om ye ps mr so dj km td', he: 'il', am: 'et', ha: 'ng ne',
+    fa: 'ir af tj', tr: 'tr cy', sw: 'ke tz ug rw cd', yo: 'ng', zu: 'za', hy: 'am', ka: 'ge',
+    hi: 'in', bn: 'bd in', ur: 'pk in', pa: 'pk in', mr: 'in', gu: 'in', ne: 'np', ta: 'in lk sg', te: 'in',
+    zh: 'cn tw sg', yue: 'cn', my: 'mm', ja: 'jp', ko: 'kr kp', vi: 'vn', km: 'kh', th: 'th', id: 'id', ms: 'my bn sg',
+    fil: 'ph', mn: 'mn', qu: 'pe bo ec', gn: 'py', nv: 'us', haw: 'us', mi: 'nz',
+  };
   const LANGUAGES = LANG_ROWS.map(([id, name, native, hello, script, family, region, speakers, where, tip, aliases], i) => ({
-    id, name, native, hello, script, speakers, where, tip, aliases: aliases || [], n: i + 1,
+    id, name, native, hello, script, speakers, where, tip, aliases: aliases || [], n: i + 1, countries: LANG_COUNTRIES[id].split(' '),
     continent: region, subregion: family, subregionName: named(LANG_FAMILIES, family) }));
   // Languages that are easy to confuse.
   const LANG_GROUPS = [
