@@ -53,6 +53,8 @@ and Name them all games:
   - **Daily review**: spaced repetition. Every answer anywhere in the app updates the flag's schedule, which steps through
     1, 3, 7, 16, 35 and 90 days. A miss starts it over. Answer by typing, or press Space to reveal and grade yourself.
   - **Weak spots**: drills the flags you've missed recently.
+  - **I know these already** (top of Learn, two clicks): marks every item in the mode mastered and every lesson done.
+    They still come back for a review between 30 and 90 days later, spread out; your answer history is kept.
   - **Look-alikes**: 36 sets of easily confused flags (Chad/Romania, Indonesia/Monaco/Poland, the Nordic crosses...),
     side by side with what tells them apart, plus a drill where the wrong options all come from the set.
 - **Quiz**: pick the whole world, continents, regions, hand-picked countries, look-alike sets, everything from the
@@ -68,7 +70,8 @@ and Name them all games:
   in Currencies fills all 27 countries that use it). The stopwatch starts with your first key and pauses when you leave
   the page; a game in progress survives a reload. Give up shows the misses in red. Maps zoom with the buttons,
   Ctrl+scroll or a double-click, and drag to pan. Best time and recent games are kept per mode.
-- **Country pages** (not tied to a mode): everything about one country in one place. Its flag, a map zoomed to it,
+- **Country pages** (a tab in the Countries mode; detail sheets in the other country modes link to them too): everything
+  about one country in one place. Its flag, a map zoomed to it,
   capital (with other accepted names and the classic traps), currency (and every other country that uses it), the
   languages from the Languages mode spoken there, its well-known cities, the look-alike sets it's in for flags,
   capitals and shapes, and your memory hooks from every mode. "What you know" shows your level in Flags, Capitals,

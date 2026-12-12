@@ -279,7 +279,10 @@ assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched
 
 // ---- country pages: search, the map, arrow keys, and opening a mode from a page ----
 {
-  await p.goto(url + '#/country'); await p.waitForSelector('#cp-q');
+  // the tab only shows in the Countries mode (or while a page is open)
+  await p.goto(url + '#/deck/flags'); await p.waitForTimeout(150); assert(await p.locator('[data-nav="country"]').isHidden(), 'no Country pages tab in Flags');
+  await p.goto(url + '#/deck/countries'); await p.waitForTimeout(150); assert(await p.locator('[data-nav="country"]').isVisible(), 'Country pages tab in Countries');
+  await p.click('[data-nav="country"]'); await p.waitForSelector('#cp-q');
   assert.equal(await p.locator('.cp-tile').count(), 197);
   await p.keyboard.press('/'); await p.keyboard.type('yen');
   assert.equal(await p.locator('.cp-tile').count(), 1, 'search finds Japan by its currency');
@@ -296,6 +299,8 @@ assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched
   await shot('32-country-sheet');
   // ...and every sheet links back to the country page
   await p.click('.sheet a[href="#/country/jp"]'); await p.waitForSelector('.cp-head'); assert(await p.locator('#modal').isHidden());
+  assert(await p.locator('[data-nav="country"].active').isVisible(), 'the tab shows while a page is open from another mode');
+  await p.goto(url + '#/'); await p.waitForTimeout(100); assert(await p.locator('[data-nav="country"]').isHidden(), 'and goes away after (still in Capitals)');
   // every page renders, with the map zoomed to it
   for (const code of await p.evaluate(() => FLAGDATA.COUNTRIES.map(c => c.code))) {
     await p.goto(url + `#/country/${code}`);

@@ -244,6 +244,18 @@ assert.deepEqual(L.migrate({}), L.fresh());
   for (const k of ['countries', 'states', 'nato', 'morse', 'roman', 'si', 'currencies', 'languages', 'solar']) assert(L.fresh().decks[k], k);
 }
 
+// "I know these already": all to the top box, due in 30 to 90 days; mastered ones and history untouched
+{
+  const now = 1e12, kept = { box: 7, due: 5, seen: 9, right: 8, last: 3, hist: '1101' }, part = { box: 2, due: 7, seen: 2, right: 1, last: 4, hist: '01' };
+  const m = L.masterAll({ fr: kept, de: part }, ['fr', 'de', 'it'], now, () => 0.5);
+  assert.deepEqual(m.fr, kept);
+  assert.deepEqual(m.de, { ...part, box: 7, due: now + 60 * L.DAY });
+  assert.equal(L.level(m.it).id, 'mastered'); assert.equal(m.it.seen, 0, 'no made-up answers');
+  for (const r of Object.values(L.masterAll({}, D.COUNTRIES.map(c => c.code), now))) assert(r.due >= now + 30 * L.DAY && r.due <= now + 90 * L.DAY);
+  assert.deepEqual(L.dueCodes(L.masterAll({}, ['fr'], now), now, D.BY_CODE), [], 'nothing due today');
+  assert.deepEqual(L.weakest({ de: part }, 5), ['de']); assert.deepEqual(L.weakest(m, 5), [], 'marked mastered is not weak');
+}
+
 console.log('all tests passed');
 
 // Greek and elements decks

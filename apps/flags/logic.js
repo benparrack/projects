@@ -14,6 +14,15 @@
 
   const blank = () => ({ box: 0, due: 0, seen: 0, right: 0, last: 0, hist: '' });
 
+  // "I know these already": every item to the top box, due back between 30 and 90 days from now so the reviews
+  // trickle in instead of landing on one day. Items already mastered keep their schedule; answer history is untouched.
+  function masterAll(cards, ids, now, rnd = Math.random) {
+    const out = { ...cards };
+    for (const id of ids) if (!out[id] || out[id].box < LEVELS[3].min)
+      out[id] = { ...blank(), ...out[id], box: MAX_BOX, due: now + Math.round((30 + 60 * rnd()) * DAY) };
+    return out;
+  }
+
   // One answer, from anywhere in the app. Correct answers only move a card up a box once it is
   // at least half way to due, so cramming the same flag ten times in a row doesn't fake mastery.
   function record(rec, correct, now) {
@@ -55,8 +64,9 @@
   }
 
   // Flags missed recently (a miss in the last 5 answers), worst first.
+  // Mastered ones never count: answering can't get a card there with a recent miss, only "I know these already" can.
   function weakest(cards, n, valid = D.BY_CODE) {
-    return Object.keys(cards).filter(c => valid[c] && cards[c].seen && (cards[c].box === 1 || cards[c].hist.slice(-5).includes('0')))
+    return Object.keys(cards).filter(c => valid[c] && cards[c].seen && cards[c].box < LEVELS[3].min && (cards[c].box === 1 || cards[c].hist.slice(-5).includes('0')))
       .sort((a, b) => strength(cards[a]) - strength(cards[b]) || (cards[b].seen - cards[b].right) - (cards[a].seen - cards[a].right))
       .slice(0, n);
   }
@@ -280,7 +290,7 @@
     return n;
   }
 
-  window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
+  window.Logic = { DAY, INTERVALS, LEVELS, blank, masterAll, record, level, strength, isDue, dueCodes, weakest,
     norm, strictNorm, lev, matcher, matches, countryMatch, countryFullMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
     lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, mapGuess, answerIndex, guess, MORE_LESSONS, dayKey, streak, fresh, migrate };
 })();

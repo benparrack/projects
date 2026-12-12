@@ -649,6 +649,7 @@
     document.body.classList.toggle('in-session', name === 'play');
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active',
       a.dataset.nav === ({ '': 'home', lesson: 'learn', group: 'learn', review: 'learn', weak: 'learn', play: session && session.nav, results: session && session.nav }[name] ?? name)));
+    $('[data-nav="country"]').hidden = !(S.settings.deck === 'countries' || name === 'country'); // a Countries tab, also shown while a page is open
     const due = L.dueCodes(DS().cards, Date.now(), deck().valid).length;
     const learnLink = $('[data-nav="learn"]');
     learnLink.querySelector('.badge-count')?.remove();
@@ -719,8 +720,10 @@
   function learn() {
     const d = deck(), now = Date.now(), due = L.dueCodes(DS().cards, now, d.valid), weak = L.weakest(DS().cards, 12, d.valid), next = nextLesson();
     const doneCount = d.lessons.filter(l => DS().lessons[l.id]).length;
+    const notMastered = d.items.filter(id => levelOf(id).id !== 'mastered').length;
     view.innerHTML = `
-      <div class="page-head"><div><h1>Learn ${d.many}</h1><p>${d.words.lessonsBy}, reviews spaced out so they stick${d.groups.length ? `, and drills for ${d.many} people mix up` : ''}.</p></div></div>
+      <div class="page-head"><div><h1>Learn ${d.many}</h1><p>${d.words.lessonsBy}, reviews spaced out so they stick${d.groups.length ? `, and drills for ${d.many} people mix up` : ''}.</p></div>
+        ${notMastered ? `<button class="btn ghost" data-act="master-all" title="Marks every ${d.one} mastered and every lesson done. They still come back for a review every few months.">I know these already</button>` : ''}</div>
       <div class="grid ${d.groups.length ? 'g3' : 'g2'}">
         <div class="card stack">
           <div><h2>Daily review</h2><p class="muted small" style="margin-top:6px">${cap(d.many)} come back after 1, 3, 7, 16, 35 and 90 days. Miss one and it starts over.</p></div>
@@ -752,6 +755,14 @@
           <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.slice(0, 6).map(d.groupArt).join('')}</div>
           <div class="small faint">${g.codes.map(c => esc(d.title(c))).join(', ')}</div></div>`).join('')}</div>
       </div>` : ''}`;
+    // Two clicks: everything mastered (due back in 30 to 90 days) and every lesson done.
+    actions['master-all'] = (_, el) => {
+      if (!armed(el, `Click again: mark all ${d.items.length} mastered`)) return;
+      const now = Date.now();
+      DS().cards = L.masterAll(DS().cards, d.items, now);
+      for (const l of d.lessons) DS().lessons[l.id] ||= { done: now, marked: true };
+      save(); toast(`All ${d.items.length} ${d.many} marked mastered`); learn();
+    };
     actions['quiz-learned'] = () => { S.settings.quiz[d.id] = { ...quizCfg(), scope: 'learned', length: 'all' }; save(); go('#/quiz'); };
   }
 

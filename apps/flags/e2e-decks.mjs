@@ -141,6 +141,21 @@ const m = await p.evaluate(() => [Logic.greekMatch.matches('sigmma', 'sigma'), L
   Logic.elementMatch.matches('sulphur', 'S'), Logic.elementMatch.matches('magnesium', 'Mn'), Logic.elementMatch.matches('flourine', 'F')]);
 assert.deepEqual(m, [true, false, true, true, false, true]);
 
+// "I know these already" in Learn: two clicks, then all mastered and every lesson done
+await p.goto(url + '#/deck/countries'); await p.waitForTimeout(150); await p.goto(url + '#/learn'); await p.waitForTimeout(150);
+await p.click('[data-act="master-all"]'); assert.match(await p.locator('[data-act="master-all"]').innerText(), /Click again/, 'asks first');
+await p.click('[data-act="master-all"]'); await p.waitForTimeout(200);
+{
+  const d = (await st()).decks.countries, lv = await p.evaluate(() => flagsApp.deck().items.map(id => Logic.level(flagsApp.state().decks.countries.cards[id]).id));
+  assert(lv.every(x => x === 'mastered'), 'all 197 mastered'); assert.equal(lv.length, 197);
+  assert.equal(Object.keys(d.lessons).length, await p.evaluate(() => flagsApp.deck().lessons.length), 'every lesson done');
+  assert.equal(await p.locator('[data-act="master-all"]').count(), 0, 'the button goes away');
+  assert.equal(await p.evaluate(() => Logic.weakest(flagsApp.state().decks.countries.cards, 99, FLAGDATA.BY_CODE).length), 0, 'no weak spots left');
+  await shot('countries-mastered-learn', true);
+  await p.goto(url + '#/'); await p.waitForTimeout(150);
+  assert.match(await p.locator('.stat').first().innerText(), /197\s*\/\s*197/);
+}
+
 // Home's Today counts only this mode's answers
 const todays = [];
 for (const k of ['greek', 'solar', 'nato']) {

@@ -602,7 +602,7 @@ textarea.input { resize: vertical; min-height: 70px; line-height: 1.45; }
 .sil-map .hl-ring { stroke-width: 2px; }
 
 /* ---------- country pages ---------- */
-.nav-gap { margin-top: 14px; }
+.nav a[hidden] { display: none; } /* Country pages: only in the Countries mode, or while one is open */
 .cp-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
 .cp-top .btn svg, .btn.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn.icon { padding-left: 10px; padding-right: 10px; }
@@ -671,4 +671,3 @@ textarea.input { resize: vertical; min-height: 70px; line-height: 1.45; }
   .cp-mode .cp-score { display: none; }
   .cp-tiles { grid-template-columns: 1fr; }
 }
-@media (max-width: 760px) { .nav-gap { margin-top: 0; } }
