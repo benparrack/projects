@@ -4,8 +4,11 @@ const fs = require('fs');
 global.window = globalThis;
 require("./data.js");
 require("./decks.js");
+require('./states.js');
+require('./extra.js');
 require('./logic.js');
 require('./worldmap.js');
+require('./usmap.js');
 const D = FLAGDATA, L = Logic, DAY = L.DAY;
 
 // Data: 197 countries, unique codes, every flag file present, every look-alike code real.
@@ -116,7 +119,7 @@ assert.deepEqual(v2.decks.flags.lessons, { neu1: { done: 3, acc: 90 } }); assert
 assert.deepEqual(v2.activity, { '2026-12-01': 12 });
 assert.equal(v2.settings.theme, 'light'); assert.equal(v2.settings.goal, 50); assert.equal(v2.settings.deck, 'flags');
 assert.deepEqual(v2.settings.quiz, { flags: { scope: 'world', kind: 'type', length: 20 } });
-for (const k of ['capitals', 'cities']) assert.deepEqual(v2.decks[k], { cards: {}, quizzes: [], lessons: {}, notes: {} });
+for (const k of ['capitals', 'cities']) assert.deepEqual(v2.decks[k], { cards: {}, quizzes: [], lessons: {}, notes: {}, all: { runs: [], current: null } });
 assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(v2))), v2, 'v2 loads unchanged');
 v2.decks.cities.cards['new-york'] = { box: 2, due: 1, seen: 1, right: 1, last: 1, hist: '1' }; v2.decks.cities.cards.fr = { box: 2 };
 assert.deepEqual(Object.keys(L.migrate(v2).decks.cities.cards), ['new-york'], 'each deck keeps only its own ids');
@@ -138,13 +141,74 @@ assert.deepEqual(L.migrate({}), L.fresh());
   assert.equal(g('france').wait, false); assert.equal(g('saint vincent and the grenadines').wait, false);
   // every country can be reached by typing its name
   for (const c of D.COUNTRIES) assert.equal(g(c.name, new Set(D.COUNTRIES.map(x => x.code).filter(x => x !== c.code))).code, c.code, c.name);
-  // every country is on the map, as a shape, a dot (too small to see), or both
-  for (const c of D.COUNTRIES) assert(WORLDMAP.countries[c.code] || WORLDMAP.dots[c.code], `${c.name} is on the map`);
-  assert.equal(Object.keys(WORLDMAP.countries).filter(k => !D.BY_CODE[k]).length, 0);
-  // map runs survive loading; junk is dropped
-  const m = L.migrate({ v: 2, map: { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }, { found: 0 }, 'x'], current: { found: ['fr', 'zz', 'de'], ms: 1234 } } }).map;
-  assert.deepEqual(m, { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }], current: { found: ['fr', 'de'], ms: 1234 } });
-  assert.deepEqual(L.migrate({ v: 2, map: 'nope' }).map, { runs: [], current: null });
+  // every country and state is on its map, as a shape, a dot (too small to see), or both, with a zoom box
+  for (const [MAP, list] of [[WORLDMAP, D.COUNTRIES.map(c => c.code)], [USMAP, STATEDATA.STATES.map(s => s.id)]]) {
+    for (const id of list) { assert(MAP.shapes[id] || MAP.dots[id], `${id} is on the map`); assert(MAP.boxes[id] && MAP.boxes[id].every(Number.isFinite), `${id} has a box`); }
+    assert.equal(Object.keys(MAP.shapes).filter(k => !list.includes(k)).length, 0);
+    for (const [id, [x, y, w, h]] of Object.entries(MAP.boxes)) assert(x >= 0 && y >= 0 && x + w <= MAP.w && y + h <= MAP.h && w < MAP.w, `${id} box inside the map`);
+  }
+  // World map games (saved in s.map before Countries existed) move to Countries > Name them all; junk is dropped
+  const m = L.migrate({ v: 2, map: { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }, { found: 0 }, 'x'], current: { found: ['fr', 'zz', 'de'], ms: 1234 } } });
+  assert.deepEqual(m.decks.countries.all, { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }], current: { found: ['fr', 'de'], ms: 1234 } });
+  assert.equal(m.map, undefined);
+  assert.deepEqual(L.migrate({ v: 2, map: 'nope' }).decks.countries.all, { runs: [], current: null });
+  assert.deepEqual(L.migrate(JSON.parse(JSON.stringify(m))), m, 'loads unchanged after the move');
+  // each deck keeps its own games, with only its own ids
+  const gm = L.migrate({ v: 2, decks: { states: { all: { runs: [{ ts: 1, found: 3, total: 50, ms: 9, done: false }], current: { found: ['ca', 'fr', 'ca', 'tx'], ms: 5 } } } } });
+  assert.deepEqual(gm.decks.states.all.current, { found: ['ca', 'tx'], ms: 5 });
+}
+
+// ---- the newer decks: data, lessons, typed answers and Name them all ----
+{
+  const X = EXTRA, ST = STATEDATA;
+  const decks = { states: [ST.STATES, ST.REGIONS, ST.DIVISIONS], nato: [X.NATO, X.NATO_CONTS, X.NATO_SUBS], morse: [X.MORSE, X.MORSE_CONTS, X.MORSE_SUBS],
+    roman: [X.ROMAN, X.ROMAN_CONTS, X.ROMAN_SUBS], si: [X.SI, X.SI_CONTS, X.SI_SUBS], languages: [X.LANGUAGES, X.LANG_CONTS, X.LANG_FAMILIES], solar: [X.SOLAR, X.SOL_CONTS, X.SOL_SUBS] };
+  const sizes = { states: 50, nato: 26, morse: 36, roman: 31, si: 24, languages: 60, solar: 35 };
+  for (const [k, [list, conts, subs]] of Object.entries(decks)) {
+    assert.equal(list.length, sizes[k], k);
+    assert.equal(new Set(list.map(x => x.id)).size, list.length, `${k} ids unique`);
+    for (const x of list) {
+      assert(conts.includes(x.continent), `${k} ${x.id} continent`); assert(subs.some(s => s.id === x.subregion), `${k} ${x.id} subregion`);
+      assert(x.name && Array.isArray(x.aliases) && typeof x.tip === 'string', `${k} ${x.id} fields`);
+    }
+    // lessons cover every item exactly once, none longer than 7
+    const lessons = L.MORE_LESSONS[k], codes = lessons.flatMap(l => l.codes);
+    assert.equal(codes.length, list.length, `${k} lessons cover all`); assert.equal(new Set(codes).size, list.length);
+    assert(lessons.every(l => l.codes.length <= 7 && l.title), `${k} lesson sizes`);
+    assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length, `${k} lesson ids unique`);
+    // Name them all: every item can be typed in full, and its name never belongs to another item
+    const idx = L.answerIndex(list.flatMap(x => [x.name, ...x.aliases].map(n => [n, x.id])));
+    for (const x of list) {
+      const others = new Set(list.map(o => o.id).filter(o => o !== x.id));
+      assert.deepEqual(L.guess(idx, x.name, others)?.ids, [x.id], `${k}: ${x.name}`);
+    }
+  }
+  // Solar System clues never give the answer away
+  for (const b of X.SOLAR) assert(!new RegExp(`\\b${b.name}\\b`, 'i').test(b.tip), `${b.name} clue names itself`);
+  // Morse codes are all different and right for a few known letters
+  assert.equal(new Set(X.MORSE.map(m => m.code)).size, 36); assert.equal(X.MORSE_BY_ID.s.code, '...'); assert.equal(X.MORSE_BY_ID.o.code, '---');
+  // Roman numerals
+  for (const [n, r] of [[4, 'IV'], [9, 'IX'], [14, 'XIV'], [40, 'XL'], [44, 'XLIV'], [49, 'XLIX'], [90, 'XC'], [99, 'XCIX'], [400, 'CD'], [900, 'CM'], [1066, 'MLXVI'], [1776, 'MDCCLXXVI'], [1999, 'MCMXCIX'], [2026, 'MMXXVI']])
+    assert.equal(X.toRoman(n), r, String(n));
+  assert.equal(X.ROMAN_BY_ID.r1999.tip.includes('M (1000) + CM (900) + XC (90) + IX (9)'), true);
+  // SI prefixes run from 10^30 down to 10^-30 with no gaps in the thousands
+  assert.deepEqual(X.SI.map(p => p.exp), [30, 27, 24, 21, 18, 15, 12, 9, 6, 3, 2, 1, -1, -2, -3, -6, -9, -12, -15, -18, -21, -24, -27, -30]);
+  // currencies: every country has one; shared names fill every country that uses them
+  for (const c of D.COUNTRIES) assert(X.CURRENCY[c.code] && /^[A-Z]{3}$/.test(X.CURRENCY[c.code].iso), `${c.name} currency`);
+  const cur = L.answerIndex(D.COUNTRIES.flatMap(c => [X.CURRENCY[c.code].name, ...X.CURRENCY[c.code].aliases].map(n => [n, c.code])));
+  const none = new Set();
+  assert.equal(L.guess(cur, 'euro', none).ids.length, 27, 'euro: 21 EU members (Bulgaria from 2026) and 6 others');
+  assert(L.guess(cur, 'yen', none).ids.includes('jp')); assert(L.guess(cur, 'usd', none).ids.includes('ec'));
+  assert.equal(L.guess(cur, 'dollar', none), null, 'a bare "dollar" is too vague'); assert.equal(L.guess(cur, 'peso', none), null);
+  assert.deepEqual(L.guess(cur, 'cfa franc', none).ids.length, 14);
+  assert(L.guess(cur, 'us dollar', none).ids.includes('pa'), 'Panama uses the US dollar too');
+  // US states: postal codes count, but "ne" waits in case it becomes Nevada or New York
+  const st = L.answerIndex(ST.STATES.flatMap(s => [s.name, ...s.aliases].map(n => [n, s.id])));
+  assert.deepEqual(L.guess(st, 'CA', none), { ids: ['ca'], wait: true }, '"ca" may still become "california"'); assert.equal(L.guess(st, 'tx', none).wait, false);
+  assert.equal(L.guess(st, 'ne', none).wait, true); assert.equal(L.guess(st, 'texas', none).wait, false);
+  assert.equal(L.guess(st, 'virginia', none).wait, false, '"west virginia" does not start with "virginia"');
+  // the new decks start empty and keep their place in saved progress
+  for (const k of ['countries', 'states', 'nato', 'morse', 'roman', 'si', 'currencies', 'languages', 'solar']) assert(L.fresh().decks[k], k);
 }
 
 console.log('all tests passed');

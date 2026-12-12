@@ -58,6 +58,66 @@
   const glyph = (id, size) => `<span class="glyph ${size}" lang="el"><span>${GK(id).upper}</span><span>${GK(id).lower}${id === 'sigma' && (size === 'xl' || size === 'lg') ? ' ς' : ''}</span></span>`;
   // An element as a periodic-table cell, tinted by family.
   const cell = (id, size, showZ = true) => `<span class="el ${size} fam-${EL(id).family}">${showZ ? `<i>${EL(id).z}</i>` : ''}<b>${EL(id).sym}</b></span>`;
+  // ---------- maps (Countries and US States) ----------
+  // Each map is drawn once into a hidden <defs>; zoomed views <use> it and draw the highlighted shape on top. Fill
+  // and stroke come from the <use> by inheritance, so one copy of the paths serves every zoomed view.
+  const MAPS = { world: window.WORLDMAP, us: window.USMAP };
+  let mapDefsDone = false;
+  function mapDefs() {
+    if (mapDefsDone) return;
+    mapDefsDone = true;
+    const g = (k, m) => `<g id="map-${k}"><path d="${m.other}" fill-opacity=".45" vector-effect="non-scaling-stroke"/>${Object.values(m.shapes).map(d => `<path d="${d}" vector-effect="non-scaling-stroke"/>`).join('')}</g>`;
+    document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${Object.entries(MAPS).map(([k, m]) => g(k, m)).join('')}</defs></svg>`);
+  }
+  // The neighbourhood of one place, that place highlighted (a ring too when it's too small to see).
+  function regionMap(key, id, w, h, cls = '') {
+    mapDefs();
+    const m = MAPS[key], [bx, by, bw, bh] = m.boxes[id], ar = w / h;
+    let vw = Math.min(m.w, Math.max(bw * 1.5 + m.w / 16, (bh * 1.5 + m.w / 16) * ar, m.w / (key === 'us' ? 5 : 8))), vh = vw / ar; // room around it, more for small places
+    if (vh > m.h) { vh = m.h; vw = vh * ar; }
+    const x = Math.max(0, Math.min(m.w - vw, bx + bw / 2 - vw / 2)), y = Math.max(0, Math.min(m.h - vh, by + bh / 2 - vh / 2)), dot = m.dots[id];
+    return `<svg class="rmap ${cls}" viewBox="${Math.round(x)} ${Math.round(y)} ${Math.round(vw)} ${Math.round(vh)}" width="${w}" height="${h}" role="img" aria-label="Map">
+      <use href="#map-${key}"/>${m.shapes[id] ? `<path class="hl" d="${m.shapes[id]}"/>` : ''}${dot ? `<circle class="hl-ring" cx="${dot[0]}" cy="${dot[1]}" r="${(vw / 40).toFixed(1)}"/>` : ''}</svg>`;
+  }
+  // A place's outline on its own, filling a square. Places too small for the map's detail (the ones drawn as dots)
+  // get a little locator map with a ring instead, since their outline would be a speck.
+  function silhouette(key, id, px) {
+    const m = MAPS[key], d = m.shapes[id];
+    if (!d || m.dots[id]) return regionMap(key, id, Math.round(px * 1.5), px, 'sil-map');
+    const [x, y, w, h] = m.boxes[id], s = Math.max(w, h) * 1.12;
+    return `<svg class="sil" width="${px}" height="${px}" viewBox="${(x + w / 2 - s / 2).toFixed(1)} ${(y + h / 2 - s / 2).toFixed(1)} ${s.toFixed(1)} ${s.toFixed(1)}" aria-hidden="true"><path d="${d}"/></svg>`;
+  }
+
+  // ---------- art for the newer decks (sizes: xs sm md lg xl, and opt for answer buttons) ----------
+  const ST = window.STATEDATA, X = window.EXTRA, USS = id => ST.STATE_BY_ID[id];
+  const NA = id => X.NATO_BY_ID[id], MO = id => X.MORSE_BY_ID[id], RO = id => X.ROMAN_BY_ID[id], SIP = id => X.SI_BY_ID[id];
+  const LG = id => X.LANGUAGE_BY_ID[id], SOL = id => X.SOLAR_BY_ID[id], CUR = id => X.CURRENCY[id];
+  const tok = (cls, size, html, attrs = '') => `<span class="tok ${cls} ${size}" ${attrs}>${html}</span>`;
+  const spoken = code => code.split('').map(c => c === '.' ? 'dot' : 'dash').join(' ');
+  const sup = n => String(n).split('').map(c => c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+  const ART = {
+    nato: (id, s) => tok('letter', s, NA(id).letter),
+    morse: (id, s) => tok('morse', s, MO(id).code.split('').map(c => `<i class="${c === '.' ? 'dit' : 'dah'}"></i>`).join(''), `role="img" aria-label="${spoken(MO(id).code)}"`),
+    roman: (id, s) => tok('roman', s, RO(id).numeral),
+    si: (id, s) => tok('si', s, `<b>${SIP(id).sym}</b><small>10${sup(SIP(id).exp)}</small>`),
+    languages: (id, s) => tok('lang', s, esc(LG(id).native), `lang="${id}"`),
+    solar: (id, s) => `<span class="orb ${s}${id === 'saturn' ? ' ringed' : ''}" style="--c:${SOL(id).color};--d:${SOL(id).shade}" aria-hidden="true"></span>`,
+  };
+  // Morse out loud: 650 Hz, 80 ms per dot, a dash is three dots, one dot of silence between signals.
+  let audio = null;
+  function playMorse(code) {
+    try {
+      audio = audio || new AudioContext();
+      if (audio.state === 'suspended') audio.resume();
+      const o = audio.createOscillator(), g = audio.createGain(), u = 0.08;
+      o.frequency.value = 650; g.gain.value = 0; o.connect(g); g.connect(audio.destination);
+      let t = audio.currentTime + 0.05;
+      for (const c of code) { g.gain.setTargetAtTime(0.22, t, 0.004); t += (c === '.' ? 1 : 3) * u; g.gain.setTargetAtTime(0, t, 0.004); t += u; }
+      o.start(); o.stop(t + 0.1);
+    } catch (e) { /* no audio here: the dots and dashes are still on screen */ }
+  }
+  actions.morse = code => playMorse(code);
+  const playBtn = code => `<button class="btn ghost small-btn" data-act="morse" data-arg="${code}">Play it</button>`;
   // Groups of up to 6 become each member's "easy to mix up with" list (bigger groups are drills only).
   const looksOf = groups => { const o = {}; for (const g of groups) if (g.codes.length <= 6) for (const c of g.codes) o[c] = [...new Set([...(o[c] || []), ...g.codes.filter(x => x !== c)])]; return o; };
   const levelOf = id => L.level(DS().cards[id]);
@@ -130,6 +190,102 @@
     words: { world: 'Whole world', anywhere: 'from anywhere in the world', conts: 'Continents', subs: 'Regions', area: 'By area', list: 'By country',
       progress: 'World progress', bySub: 'By region', lessonsBy: 'Short lessons by region', quizSub: 'Test yourself on any part of the world.' } };
   const flagThumbs = { thumb: id => flag(id, 64, 40), tiny: id => flag(id, 30, 20), missArt: id => flag(id, 72, 46), micro: id => flag(id, 24, 15), groupArt: id => flag(id, 48, 30) };
+  // Decks built on a pool of items with their own art (the NATO alphabet, Morse, Roman numerals, SI prefixes,
+  // languages, the solar system). o.sub(id): the one line shown under an item's name.
+  function poolDeck(o) {
+    const I = id => o.byId[id], art = ART[o.id], nm = id => I(id).name, looks = looksOf(o.groups || []);
+    const m = L.matcher(o.list.flatMap(x => [x.name, ...x.aliases].map(n => [n, x.id])));
+    return {
+      id: o.id, name: o.name, one: o.one, many: o.many, items: o.list.map(x => x.id), valid: o.byId, info: I,
+      conts: o.conts, subs: o.subs, tileW: o.tileW || 120, browseW: o.browseW || 128, wallCls: 'glyphs', words: o.words,
+      lessons: L.MORE_LESSONS[o.id] || o.lessons, groups: o.groups || [], looks,
+      distract: (c, n, r) => L.poolDistractors(c, n, r, looks, o.list, o.byId),
+      kinds: o.kinds, ask: o.ask,
+      stage: o.stage || (id => art(id, 'xl')),
+      reverse: id => `<div class="ask">${o.reverseAsk}</div><div class="country">${esc(nm(id))}</div>`,
+      flagGrid: o.flagGrid !== false,
+      option: (id, kind) => kind === 'flag' ? (o.option ? o.option(id) : art(id, 'opt')) : esc(nm(id)),
+      said: nm,
+      match: (t, id) => m.matches(t, id), find: t => m.find(t), otherChip: id => `${art(id, 'sm')}<span>${esc(nm(id))}</span>`,
+      result: id => `<b>${esc(nm(id))}</b> <span class="faint small">${esc(o.sub(id))}</span>`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(nm(id))}</div><div class="faint small">${esc(o.sub(id))}</div>`,
+      chip: id => `${art(id, 'sm')}<span>${esc(nm(id))}</span>`,
+      title: nm, subtitle: o.subtitle, tip: id => I(id).tip,
+      hero: o.hero || ((id, w, h) => art(id, h >= 240 ? 'xl' : 'lg')),
+      extra: () => '', facts: o.facts,
+      tile: (id, hidden) => `<span class="fbox" style="height:72px">${art(id, 'md')}</span><span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(nm(id))}</span>`,
+      peek: id => art(id, 'sm'), mini: id => art(id, 'xs'), wall: id => art(id, 'sm'), thumb: id => art(id, 'sm'), tiny: id => art(id, 'xs'),
+      micro: id => art(id, 'xs'), groupArt: id => art(id, 'sm'), missArt: id => art(id, 'md'), missSub: o.sub,
+      look: id => `${art(id, 'sm')}<span>${esc(nm(id))}</span>`,
+      compare: id => `<span class="fbox" style="height:140px">${art(id, 'lg')}</span><h3>${esc(nm(id))}</h3><span class="small muted">${esc(o.sub(id))}</span>`,
+      search: id => [nm(id), ...I(id).aliases, ...(o.search ? o.search(id) : [])],
+      sortKey: id => String(I(id).n).padStart(3, '0'),
+      hide: 'names', searchHint: o.searchHint, placeholder: o.placeholder,
+      table: { cols: [o.cols[0], o.cols[1], o.cols[2], o.cols[3]], group: id => I(id).continent,
+        cells: (id, hidden) => [art(id, 'sm'), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(nm(id))}</b>`,
+          `<span class="muted">${esc(o.sub(id))}</span>`, `<span class="muted small">${esc(I(id).subregionName)}</span>`] },
+      answers: id => [nm(id), ...I(id).aliases],
+      all: { slot: id => art(id, 'xs'), ...o.all },
+    };
+  }
+
+  // Decks you learn on a map (Countries, US States). o.where(id): the line under a name; o.capital(id).
+  function mapDeck(o) {
+    const nm = o.title, looks = looksOf(o.groups), sil = (id, px) => silhouette(o.key, id, px);
+    return {
+      ...o, tileW: 130, browseW: 150, wallCls: 'sils', looks,
+      kinds: { name: [`Name the ${o.one}`, 'See it on the map, pick its name'], flag: ['Find it on the map', 'See a name, pick the right map'], type: ['Type it', 'See it on the map, type its name'] },
+      ask: { name: `Which ${o.one} is highlighted?`, type: `Type the highlighted ${o.one}`, card: `Which ${o.one} is highlighted? Type it, or reveal and grade yourself` },
+      stage: id => regionMap(o.key, id, 640, 400, 'stage-map'),
+      reverse: id => `<div class="ask">Where is</div><div class="country">${esc(nm(id))}</div>`,
+      flagGrid: true,
+      option: (id, kind) => kind === 'flag' ? regionMap(o.key, id, 280, 175, 'opt-map') : esc(nm(id)),
+      said: nm,
+      otherChip: id => `${sil(id, 30)}<span>${esc(nm(id))}</span>`,
+      result: id => `<b>${esc(nm(id))}</b> <span class="faint small">${esc(o.where(id))}</span>`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(nm(id))}</div><div class="faint small">${esc(o.where(id))}</div>`,
+      chip: id => `${sil(id, 34)}<span>${esc(nm(id))}</span>`,
+      hero: (id, w, h) => regionMap(o.key, id, w, h, 'hero-map'),
+      extra: () => '',
+      tile: (id, hidden) => `<span class="fbox" style="height:72px">${sil(id, 70)}</span><span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(nm(id))}</span>`,
+      peek: id => sil(id, 40), mini: id => sil(id, 30), wall: id => sil(id, 40), thumb: id => sil(id, 56), tiny: id => sil(id, 28),
+      micro: id => sil(id, 22), groupArt: id => sil(id, 46), missArt: id => sil(id, 64), missSub: o.where,
+      look: id => `${sil(id, 56)}<span>${esc(nm(id))}</span>`,
+      compare: id => `<span class="fbox" style="height:150px">${regionMap(o.key, id, 240, 150)}</span><h3>${esc(nm(id))}</h3><span class="small muted">${esc(o.where(id))}</span>`,
+      sortKey: nm, hide: 'names',
+      table: { cols: ['Shape', cap(o.one), 'Capital', o.subName], group: id => nm(id)[0],
+        cells: (id, hidden) => [sil(id, 40), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(nm(id))}</b>`,
+          `<span class="muted">${esc(o.capital(id))}</span>`, `<span class="muted small">${esc(o.where(id))}</span>`] },
+      all: { board: 'map', key: o.key, ...o.all },
+    };
+  }
+
+  // Countries people mix up on a map.
+  const MAP_GROUPS = [
+    [['sk', 'si'], 'Slovakia and Slovenia', 'Slovakia is north of Hungary, next to Czechia. Slovenia is south of Austria, next to Italy and the Adriatic.'],
+    [['ne', 'ng'], 'Niger and Nigeria', 'Niger is the big landlocked one in the Sahara. Nigeria is south of it, on the Gulf of Guinea.'],
+    [['gn', 'gw', 'gq'], 'The Guineas', 'Guinea and Guinea-Bissau are neighbours on the West African bulge. Equatorial Guinea is far away, by Cameroon and Gabon.'],
+    [['cg', 'cd'], 'The two Congos', 'DR Congo is the huge one in the middle of Africa. The Republic of the Congo is the narrower one west of it.'],
+    [['sd', 'ss'], 'Sudan and South Sudan', 'Sudan is south of Egypt on the Red Sea. South Sudan is landlocked below it.'],
+    [['ee', 'lv', 'lt'], 'The Baltic states', 'North to south: Estonia, Latvia, Lithuania, in alphabetical order.'],
+    [['kz', 'uz', 'tm', 'kg', 'tj'], 'The Central Asian stans', 'Kazakhstan is the giant on top. Turkmenistan and Uzbekistan are below it; Kyrgyzstan and Tajikistan are the mountainous two in the east.'],
+    [['ir', 'iq'], 'Iran and Iraq', 'Iraq is the smaller one to the west, on the Tigris and Euphrates. Iran is the big one between Iraq and Afghanistan.'],
+    [['zm', 'zw'], 'Zambia and Zimbabwe', 'Zambia is the bigger one to the north. Zimbabwe is south of it, across the Zambezi and Victoria Falls.'],
+    [['py', 'uy'], 'Paraguay and Uruguay', 'Paraguay is landlocked in the middle of South America. Uruguay is on the coast between Brazil and Argentina.'],
+    [['rw', 'bi'], 'Rwanda and Burundi', 'Two small neighbours by Lake Tanganyika. Rwanda is the northern one, Burundi the southern.'],
+    [['me', 'mk', 'al', 'xk'], 'The southern Balkans', 'Albania is on the coast. Montenegro is north of it on the coast too; Kosovo and North Macedonia are inland to the east.'],
+    [['tg', 'bj'], 'Togo and Benin', 'Two thin strips between Ghana and Nigeria. Togo is the western one, next to Ghana.'],
+    [['ml', 'mr'], 'Mali and Mauritania', 'Mauritania is on the Atlantic. Mali is landlocked to the east of it.'],
+  ].map(([codes, title, tip], i) => ({ id: 'mg' + i, codes, title, tip }));
+
+  // Currencies: the distractors are other countries with different currencies, so no two options are both right.
+  function curDistract(code, n, rnd) {
+    const out = [], seen = new Set([CUR(code).name]);
+    for (const c of L.distractors(code, 40, rnd, {})) if (out.length < n && !seen.has(CUR(c).name)) { out.push(c); seen.add(CUR(c).name); }
+    return out;
+  }
+  const curUsers = code => COUNTRY_CODES.filter(c => c !== code && CUR(c).name === CUR(code).name);
+  const curMatch = L.matcher(COUNTRY_CODES.flatMap(c => [CUR(c).name, ...CUR(c).aliases].map(n => [n, c])));
   const DECKS = {
     flags: {
       id: 'flags', name: 'Flags', one: 'flag', many: 'flags', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
@@ -160,6 +316,8 @@
       table: { cols: ['Flag', 'Country', 'Capital', 'Region'], group: id => C(id).name[0],
         cells: (id, hidden) => [flag(id, 60, 36), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(C(id).name)}</b>`,
           `<span class="muted">${hidden ? '' : esc(C(id).capital)}</span>`, `<span class="muted small">${esc(C(id).subregionName)}</span>`] },
+      answers: id => [C(id).name, ...C(id).aliases],
+      all: { slot: id => flag(id, 30, 20), type: 'a country', hint: 'Each blank shows a flag. Abbreviations like UK, DRC or UAE count.' },
     },
     capitals: {
       id: 'capitals', name: 'Capitals', one: 'capital', many: 'capitals', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
@@ -189,6 +347,8 @@
       table: { cols: ['Flag', 'Country', 'Capital', 'Region'], group: id => C(id).name[0],
         cells: (id, hidden) => [flag(id, 60, 36), `<b>${esc(C(id).name)}</b>`, hidden ? '<span class="faint">Hidden, click to reveal</span>' : `<b>${esc(C(id).capital)}</b>`,
           `<span class="muted small">${esc(C(id).subregionName)}</span>`] },
+      answers: id => [C(id).capital, ...C(id).capitalAliases],
+      all: { slot: id => `<span class="nm-q">${esc(C(id).name)}</span>`, type: 'a capital', hint: 'Each blank shows its country. Old names like Kiev or Rangoon count.', where: id => C(id).name },
     },
     cities: {
       id: 'cities', name: 'Cities', one: 'city', many: 'cities', items: D.CITIES.map(c => c.id), valid: D.CITY_BY_ID, country: id => CITY(id).country,
@@ -226,6 +386,9 @@
         : { cols: ['City', 'Known for'], group: id => C(CITY(id).country).name, groupFlag: id => CITY(id).country,
           order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name),
           cells: id => [`<b>${esc(CITY(id).name)}</b>`, `<span class="muted small">${esc(CITY(id).note)}</span>`] },
+      answers: id => [CITY(id).name, ...CITY(id).aliases],
+      all: { slot: id => `${flag(CITY(id).country, 24, 16)}<span class="nm-q">${esc(C(CITY(id).country).name)}</span>`, type: 'a city', where: id => C(CITY(id).country).name,
+        hint: 'Each blank shows the country one of the well-known cities is in.', order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name) },
     },
     greek: {
       id: 'greek', name: 'Greek', one: 'letter', many: 'letters', items: M.GREEK.map(g => g.id), valid: M.GREEK_BY_ID, info: GK,
@@ -259,6 +422,8 @@
       table: { cols: ['Letter', 'Name', 'Sounds like', 'Kind'], group: id => GK(id).continent,
         cells: (id, hidden) => [glyph(id, 'sm'), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(GK(id).name)}</b>`,
           `<span class="muted">${esc(GK(id).sound)}</span>`, `<span class="muted small">${GK(id).subregionName}</span>`] },
+      answers: id => [GK(id).name, ...GK(id).aliases],
+      all: { slot: id => glyph(id, 'xs'), type: 'a letter name' },
     },
     elements: {
       id: 'elements', name: 'Elements', one: 'element', many: 'elements', items: M.ELEMENTS.map(e => e.id), valid: M.ELEMENT_BY_ID, info: EL,
@@ -292,7 +457,143 @@
       table: { cols: ['Symbol', 'Element', 'Number', 'Family'], group: id => EL(id).continent,
         cells: (id, hidden) => [cell(id, 'sm', false), `<b>${hidden ? '<span class="faint">Hidden, click to reveal</span>' : esc(EL(id).name)}</b>`,
           `<span class="muted num">${EL(id).z}</span>`, `<span class="muted small">${esc(EL(id).subregionName)}</span>`] },
+      answers: id => [EL(id).name, ...EL(id).aliases],
+      all: { board: 'periodic', lists: false, type: 'an element', hint: 'Each blank cell shows its atomic number.' },
     },
+    countries: mapDeck({
+      id: 'countries', name: 'Countries', one: 'country', many: 'countries', key: 'world', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      ...GEO, words: { ...GEO.words, quizSub: 'Find any country on the map.' }, subName: 'Region',
+      lessons: L.LESSONS, groups: MAP_GROUPS, distract: (c, n, r) => L.distractors(c, n, r, looksOf(MAP_GROUPS)),
+      title: id => C(id).name, where: id => C(id).subregionName, capital: id => C(id).capital,
+      match: (t, id) => L.countryMatch.matches(t, id), find: countryMatchFind,
+      subtitle: id => `Capital ${C(id).capital} · ${C(id).subregionName}`, tip: () => '',
+      facts: id => [['Capital', C(id).capital], ['Region', C(id).subregionName]],
+      search: id => [C(id).name, C(id).capital, ...C(id).aliases], searchHint: 'country, capital or region', placeholder: 'Country name',
+      answers: id => [C(id).name, ...C(id).aliases],
+      all: { type: 'a country', hint: 'Abbreviations like UK, DRC or UAE count.' },
+    }),
+    states: mapDeck({
+      id: 'states', name: 'US states', one: 'state', many: 'states', key: 'us', items: ST.STATES.map(s => s.id), valid: ST.STATE_BY_ID, info: USS,
+      conts: ST.REGIONS, subs: ST.DIVISIONS, subName: 'Division',
+      words: { world: 'All 50 states', anywhere: 'from all 50 states', conts: 'Regions', subs: 'Divisions', area: 'By region', list: 'By state',
+        progress: 'US progress', bySub: 'By division', lessonsBy: 'Short lessons by division', quizSub: 'Find any of the 50 states on the map.' },
+      lessons: L.MORE_LESSONS.states, groups: ST.GROUPS, distract: (c, n, r) => L.poolDistractors(c, n, r, looksOf(ST.GROUPS), ST.STATES, ST.STATE_BY_ID),
+      title: id => USS(id).name, where: id => USS(id).subregionName, capital: id => USS(id).capital,
+      ...(() => { const m = L.matcher(ST.STATES.flatMap(s => [s.name, ...s.aliases].map(n => [n, s.id]))); return { match: (t, id) => m.matches(t, id), find: t => m.find(t) }; })(),
+      subtitle: id => `Capital ${USS(id).capital} · ${USS(id).subregionName}`, tip: id => USS(id).tip,
+      facts: id => [['Capital', USS(id).capital], ['Nickname', USS(id).nickname], ['Postal code', USS(id).id.toUpperCase()], ['Division', USS(id).subregionName]],
+      search: id => [USS(id).name, USS(id).capital, USS(id).nickname, ...USS(id).aliases], searchHint: 'state, capital or nickname', placeholder: 'State name',
+      answers: id => [USS(id).name, ...USS(id).aliases],
+      all: { type: 'a state', hint: 'Postal codes like CA or NY count.' },
+    }),
+    nato: poolDeck({
+      id: 'nato', name: 'Phonetic', one: 'code word', many: 'code words', list: X.NATO, byId: X.NATO_BY_ID, conts: X.NATO_CONTS, subs: X.NATO_SUBS,
+      words: { world: 'All 26', anywhere: 'from the whole alphabet', conts: 'Sets of letters', subs: 'Themes', area: 'In order', list: 'Table',
+        progress: 'Alphabet progress', bySub: 'By theme', lessonsBy: 'Four short lessons of the NATO alphabet, in order', quizSub: 'Test yourself on all 26 code words, or part of the alphabet.' },
+      kinds: { name: ['Name the word', 'See a letter, pick its code word'], flag: ['Find the letter', 'See a code word, pick its letter'], type: ['Type it', 'See a letter, type its code word'] },
+      ask: { name: 'Which code word is this letter?', type: 'Type the code word', card: 'Which code word? Type it, or reveal and grade yourself' },
+      reverseAsk: 'Which letter is', sub: id => `The letter ${NA(id).letter}`,
+      subtitle: id => `Letter ${NA(id).n} of 26 · ${NA(id).subregionName}`, facts: id => [['Letter', NA(id).letter], ['Theme', NA(id).subregionName]],
+      search: id => [NA(id).letter], searchHint: 'letter or word', placeholder: 'Code word', cols: ['Letter', 'Code word', 'Spelled', 'Theme'],
+      all: { type: 'a code word' },
+    }),
+    morse: poolDeck({
+      id: 'morse', name: 'Morse', one: 'code', many: 'codes', list: X.MORSE, byId: X.MORSE_BY_ID, conts: X.MORSE_CONTS, subs: X.MORSE_SUBS, groups: X.MORSE_GROUPS,
+      words: { world: 'All 36', anywhere: 'from all letters and numbers', conts: 'Letters or numbers', subs: 'By length', area: 'In order', list: 'Table',
+        progress: 'Code progress', bySub: 'By length', lessonsBy: 'Short lessons: the letters, then the numbers', quizSub: 'Test yourself on all 26 letters and 10 numbers. Press Play to hear any code.' },
+      kinds: { name: ['Read it', 'See the code, pick the character'], flag: ['Find the code', 'See a character, pick its code'], type: ['Type it', 'See the code, type the character'] },
+      ask: { name: 'What does this code spell?', type: 'Type the letter or number', card: 'What does this spell? Type it, or reveal and grade yourself' },
+      stage: id => `<div class="stage-col">${ART.morse(id, 'xl')}${playBtn(MO(id).code)}</div>`,
+      hero: (id, w, h) => `<div class="stage-col">${ART.morse(id, h >= 240 ? 'xl' : 'lg')}${playBtn(MO(id).code)}</div>`,
+      reverseAsk: 'Which is the code for', sub: id => spoken(MO(id).code),
+      subtitle: id => `${spoken(MO(id).code)} · ${MO(id).code.length} ${MO(id).code.length === 1 ? 'signal' : 'signals'}`,
+      facts: id => [['Code', MO(id).code.replace(/\./g, '·').replace(/-/g, '–')], ['Signals', String(MO(id).code.length)]],
+      search: id => [MO(id).code], searchHint: 'character or code', placeholder: 'Letter or number', cols: ['Code', 'Character', 'Said', 'Length'],
+      all: { type: 'a letter or number', hint: 'Each code spells one character: type it.' },
+    }),
+    roman: poolDeck({
+      id: 'roman', name: 'Roman', one: 'numeral', many: 'numerals', list: X.ROMAN, byId: X.ROMAN_BY_ID, conts: X.ROMAN_CONTS, subs: X.ROMAN_SUBS,
+      words: { world: 'All numerals', anywhere: 'from every numeral', conts: 'Ranges', subs: 'How they are built', area: 'By range', list: 'Table',
+        progress: 'Numeral progress', bySub: 'How they are built', lessonsBy: 'Short lessons from I up to years', quizSub: 'Test yourself on the symbols, subtraction and years.' },
+      kinds: { name: ['Read it', 'See a numeral, pick the number'], flag: ['Find the numeral', 'See a number, pick its numeral'], type: ['Type it', 'See a numeral, type the number'] },
+      ask: { name: 'What number is this?', type: 'Type the number', card: 'What number is this? Type it, or reveal and grade yourself' },
+      reverseAsk: 'Which numeral is', sub: id => RO(id).numeral,
+      subtitle: id => `${RO(id).numeral} · ${RO(id).subregionName}`, facts: id => [['Numeral', RO(id).numeral], ['Value', RO(id).value.toLocaleString()]],
+      search: id => [RO(id).numeral], searchHint: 'number or numeral', placeholder: 'Number, like 14', cols: ['Numeral', 'Number', 'Written', 'Built by'],
+      all: { type: 'a number', hint: 'Type each numeral\'s value in ordinary digits.' },
+    }),
+    si: poolDeck({
+      id: 'si', name: 'SI prefixes', one: 'prefix', many: 'prefixes', list: X.SI, byId: X.SI_BY_ID, conts: X.SI_CONTS, subs: X.SI_SUBS,
+      words: { world: 'All 24', anywhere: 'from all 24 prefixes', conts: 'Big or small', subs: 'Everyday or rarer', area: 'By size', list: 'Table',
+        progress: 'Prefix progress', bySub: 'Everyday and rarer', lessonsBy: 'Four short lessons, biggest to smallest', quizSub: 'Test yourself on all 24 prefixes, from quetta to quecto.' },
+      kinds: { name: ['Name the prefix', 'See a symbol, pick the prefix'], flag: ['Find the symbol', 'See a prefix, pick its symbol'], type: ['Type it', 'See a symbol, type the prefix'] },
+      ask: { name: 'Which prefix is this?', type: 'Type the prefix', card: 'Which prefix is this? Type it, or reveal and grade yourself' },
+      reverseAsk: 'Which is the symbol for', sub: id => `${SIP(id).sym} · 10${sup(SIP(id).exp)}`,
+      subtitle: id => `Symbol ${SIP(id).sym} · 10${sup(SIP(id).exp)} · ${SIP(id).subregionName.toLowerCase()}`,
+      facts: id => [['Symbol', SIP(id).sym], ['Factor', `10${sup(SIP(id).exp)}`], ['Use', SIP(id).subregionName]],
+      search: id => [SIP(id).sym], searchHint: 'prefix or symbol', placeholder: 'Prefix, like kilo', cols: ['Symbol', 'Prefix', 'Factor', 'Use'],
+      all: { type: 'a prefix' },
+    }),
+    currencies: {
+      id: 'currencies', name: 'Currencies', one: 'currency', many: 'currencies', items: COUNTRY_CODES, valid: D.BY_CODE, country: id => id,
+      ...GEO, words: { ...GEO.words, quizSub: 'Test yourself on the money of any part of the world.' }, ...flagThumbs,
+      missSub: id => C(id).name, wallSub: id => C(id).name, hide: 'currencies', searchHint: 'country, currency or code', placeholder: 'Currency',
+      lessons: L.LESSONS, groups: [], looks: {}, distract: curDistract,
+      kinds: { name: ['Name the currency', 'See a country, pick its currency'], flag: ['Find the country', 'See a currency, pick a country that uses it'], type: ['Type it', 'See a country, type its currency'] },
+      ask: { name: 'What is the currency of', type: 'Type the currency of', card: 'What is the currency of' },
+      stage: id => `<div class="stage-col">${flag(id, 220, 120, 'lg', '')}<div class="country">${esc(C(id).name)}</div></div>`,
+      reverse: id => `<div class="ask">Which country uses the</div><div class="country">${esc(CUR(id).name)}</div>`,
+      option: (id, kind) => kind === 'flag' ? `${mini(id)}<span>${esc(C(id).name)}</span>` : esc(CUR(id).name),
+      said: (id, kind) => kind === 'flag' ? C(id).name : CUR(id).name,
+      match: (t, id) => curMatch.matches(t, id), find: t => curMatch.find(t), otherChip: id => `${mini(id)}<span>${esc(C(id).name)} uses the ${esc(CUR(id).name)}</span>`,
+      result: id => `<b>${esc(CUR(id).name)}</b> (${CUR(id).iso}) in ${esc(C(id).name)}`,
+      reveal: id => `<div style="font-size:24px;font-weight:750">${esc(CUR(id).name)}</div><div class="faint small">${CUR(id).iso} · ${esc(C(id).name)}</div>`,
+      chip: id => `${mini(id)}<span>${esc(CUR(id).name)}, ${esc(C(id).name)}</span>`,
+      title: id => CUR(id).name, subtitle: id => `${CUR(id).iso} · the currency of ${C(id).name}`,
+      tip: id => { const u = curUsers(id); return u.length ? `Also used in ${u.length > 6 ? `${u.slice(0, 6).map(c => C(c).name).join(', ')} and ${u.length - 6} more` : u.map(c => C(c).name).join(', ')}.` : ''; },
+      hero: (id, w, h) => flag(id, Math.min(w, 300), Math.min(h, 170), 'lg', `Flag of ${C(id).name}`),
+      extra: () => '', facts: id => [['Country', C(id).name], ['Code', CUR(id).iso], ['Shared with', String(curUsers(id).length || 'no other') + (curUsers(id).length === 1 ? ' other country' : curUsers(id).length ? ' other countries' : ' country')]],
+      tile: (id, hidden) => `<span class="fbox" style="height:44px">${flag(id, 66, 44)}</span><span class="small muted">${esc(C(id).name)}</span>
+        <span class="name ${hidden ? 'hidden' : ''}">${hidden ? 'Hidden' : esc(CUR(id).name)}</span>`,
+      peek: id => flag(id, 40, 26), mini: id => flag(id, 34, 22), wall: id => flag(id, 46, 30),
+      look: id => `${flag(id, 72, 44)}<span>${esc(CUR(id).name)}</span><span class="faint">${esc(C(id).name)}</span>`,
+      compare: id => `<span class="fbox" style="height:90px">${flag(id, 140, 90, 'lg', '')}</span><span class="small muted">${esc(C(id).name)}</span><h3 style="font-size:20px">${esc(CUR(id).name)}</h3>`,
+      search: id => [C(id).name, CUR(id).name, ...C(id).aliases, ...CUR(id).aliases], sortKey: id => C(id).name,
+      table: { cols: ['Flag', 'Country', 'Currency', 'Code'], group: id => C(id).name[0],
+        cells: (id, hidden) => [flag(id, 60, 36), `<b>${esc(C(id).name)}</b>`, hidden ? '<span class="faint">Hidden, click to reveal</span>' : `<b>${esc(CUR(id).name)}</b>`,
+          `<span class="muted small num">${hidden ? '' : CUR(id).iso}</span>`] },
+      answers: id => [CUR(id).name, ...CUR(id).aliases],
+      all: { slot: id => `${flag(id, 24, 16)}<span class="nm-q">${esc(C(id).name)}</span>`, type: 'a currency', unit: ['country', 'countries'], where: id => C(id).name, hint: 'One currency can fill many countries: try "euro" or "CFA franc". ISO codes like JPY count too.' },
+    },
+    languages: poolDeck({
+      id: 'languages', name: 'Languages', one: 'language', many: 'languages', list: X.LANGUAGES, byId: X.LANGUAGE_BY_ID, conts: X.LANG_CONTS, subs: X.LANG_FAMILIES,
+      groups: X.LANG_GROUPS, tileW: 150, browseW: 170,
+      words: { world: 'All languages', anywhere: 'from every language', conts: 'Regions', subs: 'Families', area: 'By region', list: 'Table',
+        progress: 'Language progress', bySub: 'By family', lessonsBy: 'Short lessons by language family', quizSub: 'Recognise 60 languages from how they write their own name and say hello.' },
+      kinds: { name: ['Name the language', 'See it written, pick the language'], flag: ['Find the writing', 'See a language, pick its own name for itself'], type: ['Type it', 'See it written, type the language'] },
+      ask: { name: 'Which language is this?', type: 'Type the language', card: 'Which language is this? Type it, or reveal and grade yourself' },
+      stage: id => `<div class="stage-col">${ART.languages(id, 'xl')}<div class="lang-hello" lang="${id}">“${esc(LG(id).hello)}”</div></div>`,
+      hero: (id, w, h) => `<div class="stage-col">${ART.languages(id, h >= 240 ? 'xl' : 'lg')}<div class="lang-hello" lang="${id}">“${esc(LG(id).hello)}”</div></div>`,
+      reverseAsk: 'How does this language write its own name?', sub: id => `${LG(id).native} · ${LG(id).script}`,
+      subtitle: id => `${LG(id).subregionName} · ${LG(id).script} script · ${LG(id).speakers} speakers`,
+      facts: id => [['Own name', LG(id).native], ['Hello', LG(id).hello], ['Script', LG(id).script], ['Speakers', LG(id).speakers], ['Where', LG(id).where]],
+      search: id => [LG(id).native, LG(id).script, LG(id).where], searchHint: 'language, script or country', placeholder: 'Language name', cols: ['Own name', 'Language', 'Script', 'Family'],
+      all: { type: 'a language', hint: 'Each blank shows how the language writes its own name.' },
+    }),
+    solar: poolDeck({
+      id: 'solar', name: 'Solar system', one: 'body', many: 'bodies', list: X.SOLAR, byId: X.SOLAR_BY_ID, conts: X.SOL_CONTS, subs: X.SOL_SUBS, groups: X.SOL_GROUPS,
+      words: { world: 'Whole Solar System', anywhere: 'from the whole Solar System', conts: 'Planets, dwarfs or moons', subs: 'Groups', area: 'By group', list: 'Table',
+        progress: 'Solar System progress', bySub: 'By group', lessonsBy: 'Short lessons from the Sun outwards', quizSub: 'Test yourself on the Sun, the planets, the dwarf planets and the big moons.' },
+      kinds: { name: ['Name it', 'See a picture and a clue, pick the body'], flag: ['Match the clue', 'See a name, pick its clue'], type: ['Type it', 'See a picture and a clue, type the name'] },
+      ask: { name: 'Which is this?', type: 'Type its name', card: 'Which is this? Type it, or reveal and grade yourself' },
+      stage: id => `<div class="stage-col">${ART.solar(id, 'xl')}<p class="clue">${esc(SOL(id).tip)}</p></div>`,
+      flagGrid: false, option: id => `<span class="clue-opt">${esc(SOL(id).tip)}</span>`,
+      reverseAsk: 'Which clue is about', sub: id => SOL(id).orbits ? `Orbits ${SOL(id).orbits}` : 'The star at the centre',
+      subtitle: id => `${SOL(id).subregionName} · ${SOL(id).km.toLocaleString()} km across`,
+      facts: id => [['Diameter', `${SOL(id).km.toLocaleString()} km`], ['Orbits', SOL(id).orbits || 'The centre of the galaxy'], ['Group', SOL(id).subregionName]],
+      search: id => [SOL(id).orbits], searchHint: 'name or what it orbits', placeholder: 'Planet, moon or dwarf planet', cols: ['Look', 'Name', 'Orbits', 'Group'],
+      all: { type: 'a planet, dwarf planet or moon' },
+    }),
   };
   const info = (d, id) => d.info ? d.info(id) : C(d.country(id)); // what an item is grouped by (region and continent, or their stand-ins)
 
@@ -303,16 +604,18 @@
   const lessonById = id => deck().lessons.find(l => l.id === id);
 
   // ---------- deck switcher ----------
+  // Related decks share a row: geography, maps, scripts and science, codes, numbers, money and words, space.
+  const DECK_ROWS = [['flags', 'capitals', 'cities'], ['countries', 'states'], ['greek', 'elements'], ['nato', 'morse'], ['roman', 'si'], ['currencies', 'languages'], ['solar']];
   function drawDeckSwitch() {
     const now = Date.now();
     const btn = d => {
       const due = L.dueCodes(S.decks[d.id].cards, now, d.valid).length;
       return `<button role="tab" aria-selected="${d.id === deck().id}" class="${d.id === deck().id ? 'on' : ''}" data-act="deck" data-arg="${d.id}"
         title="${due ? `${due} due for review` : ''}">${d.name}${due ? `<i class="due-dot"></i>` : ''}</button>`; };
-    const all = Object.values(DECKS), geo = all.filter(d => d.country), more = all.filter(d => !d.country);
-    const html = `<div class="deck-rows" role="tablist" aria-label="What to learn"><div class="seg deck-seg">${geo.map(btn).join('')}</div><div class="seg deck-seg">${more.map(btn).join('')}</div></div>`;
+    const html = `<div class="deck-rows" role="tablist" aria-label="What to learn">${DECK_ROWS.map(r => `<div class="seg deck-seg">${r.map(id => btn(DECKS[id])).join('')}</div>`).join('')}</div>`;
     $('#deck-switch').innerHTML = html;
     $('#deckbar').innerHTML = html;
+    $('#deckbar .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); // the phone bar scrolls sideways
     document.title = `${deck().name} · Atlas`;
   }
   function setDeck(id) {
@@ -327,13 +630,15 @@
   // ---------- router ----------
   let keyHandler = null, session = null, sessionTick = null;
   // #/deck/<id> (from the Pursuits hub) switches mode, then shows Home.
+  // #/map (the World map before it became Countries > Name them all).
+  const openMap = () => { if (S.settings.deck !== 'countries') { S.settings.deck = 'countries'; save(); } location.replace('#/all'); };
   const openDeck = id => { if (DECKS[id] && id !== S.settings.deck) { S.settings.deck = id; save(); } location.replace('#/'); };
   const ROUTES = { '': home, deck: openDeck, learn, lesson: lessonView, group: groupView, review: startReview, weak: startWeak,
-    quiz: quizSetup, map: worldMap, play: playView, results: resultsView, browse, progress, settings };
+    quiz: quizSetup, all: nameAll, map: openMap, play: playView, results: resultsView, browse, progress, settings };
   function route() {
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
     if (name !== 'play' && session && !session.done) endSession();
-    mapPause(); // leaving (or redrawing) the world map stops its stopwatch until you type again
+    allPause(); // leaving (or redrawing) Name them all stops its stopwatch until you type again
     keyHandler = null; closeModal(); hideTip();
     document.body.classList.toggle('in-session', name === 'play');
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active',
@@ -1059,145 +1364,168 @@
     </svg>`;
   }
 
-  // ---------- world map: type every country you can name ----------
-  // One game at a time, saved as you go (S.map.current). The stopwatch runs only while you're on this page: it starts
-  // with your first keystroke, pauses when you leave, and picks up again when you type.
-  const WM = window.WORLDMAP;
-  const MAP_CODES = D.COUNTRIES.map(c => c.code);
-  let mapSince = 0, mapTick = null, mapWait = null, mapEnd = null, mapZoom = null;
-  const mapCur = () => S.map.current || (S.map.current = { found: [], ms: 0 });
-  const mapMs = () => mapCur().ms + (mapSince ? Date.now() - mapSince : 0);
+  // ---------- Name them all: type every item you can, against a stopwatch ----------
+  // Every deck has one. Countries and US States fill in a map, Elements a blank periodic table, and every deck gets
+  // blanks grouped by continent (or its stand-in). One game per deck, saved as you go (DS().all.current). The
+  // stopwatch starts with your first keystroke, pauses when you leave the page, and picks up again when you type.
+  let allDeck = null, allSince = 0, allTick = null, allWait = null, allEnd = null, allZoom = null;
+  const allIdx = {};
+  const allIndex = d => allIdx[d.id] || (allIdx[d.id] = L.answerIndex(d.items.flatMap(id => d.answers(id).map(n => [n, id]))));
+  const allCur = id => S.decks[id].all.current || (S.decks[id].all.current = { found: [], ms: 0 });
+  const allMs = id => allCur(id).ms + (allSince && allDeck === id ? Date.now() - allSince : 0);
   const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
-  function mapPause() {
-    clearInterval(mapTick); clearTimeout(mapWait);
-    if (mapSince) { mapCur().ms = mapMs(); mapSince = 0; save(); }
+  function allPause() {
+    clearInterval(allTick); clearTimeout(allWait);
+    if (allSince && S.decks[allDeck]) { allCur(allDeck).ms += Date.now() - allSince; save(); }
+    allSince = 0;
   }
-  addEventListener('pagehide', mapPause);
-  const mapBest = () => S.map.runs.filter(r => r.done).sort((a, b) => a.ms - b.ms)[0];
+  addEventListener('pagehide', allPause);
+  const allBest = (id, total) => S.decks[id].all.runs.filter(r => r.done && r.total === total).sort((a, b) => a.ms - b.ms)[0];
 
-  function worldMap() {
-    const found = new Set(mapEnd ? mapEnd.found : mapCur().found), over = !!mapEnd, total = MAP_CODES.length;
-    const best = mapBest(), most = S.map.runs.reduce((a, r) => Math.max(a, r.found), 0);
-    const tip = code => `data-tip="${esc(C(code).name)}"`;
-    const cls = code => found.has(code) ? 'found' : over ? 'missed' : '';
-    const shape = code => WM.countries[code] ? `<path class="wm-c ${cls(code)}" data-c="${code}" d="${WM.countries[code]}" ${found.has(code) || over ? tip(code) : ''}/>` : '';
-    const dot = code => WM.dots[code] ? `<circle class="wm-dot ${cls(code)}" data-c="${code}" cx="${WM.dots[code][0]}" cy="${WM.dots[code][1]}" r="5" ${found.has(code) || over ? tip(code) : ''}/>` : '';
-    const byCont = cn => D.COUNTRIES.filter(c => c.continent === cn).sort((a, b) => a.name.localeCompare(b.name));
-    const slot = c => `<li class="wm-slot ${cls(c.code)}" data-c="${c.code}">${found.has(c.code) || over ? esc(c.name) : ''}</li>`;
-    const runs = S.map.runs.slice(-8).reverse();
-    const endLine = over ? (mapEnd.done
-      ? `All ${total} in <b class="num">${clock(mapEnd.ms)}</b>${mapEnd.best ? ' · new best' : best ? ` · best ${clock(best.ms)}` : ''}`
-      : `<b class="num">${found.size}</b> of ${total} in <b class="num">${clock(mapEnd.ms)}</b>. The ${total - found.size} you missed are in red.`) : '';
+  function nameAll() {
+    const d = deck(), cfg = d.all || {}, total = d.items.length, idx = allIndex(d);
+    const end = allEnd && allEnd.deck === d.id ? allEnd : null, over = !!end;
+    const found = new Set(end ? end.found : allCur(d.id).found);
+    const runs = DS().all.runs, best = allBest(d.id, total), most = runs.reduce((a, r) => Math.max(a, r.found), 0);
+    const ans = id => d.answers(id)[0], shown = id => found.has(id) || over;
+    const cls = id => found.has(id) ? 'found' : over ? 'missed' : '';
+    const tipOf = id => shown(id) ? `data-tip="${esc(ans(id))}"` : '';
+    const groupOf = id => info(d, id).continent;
+    const order = (a, b) => String(d.sortKey(a)).localeCompare(String(d.sortKey(b)));
+    const groups = d.conts.map(cn => ({ cn, ids: d.items.filter(id => groupOf(id) === cn).sort(cfg.order || order) })).filter(g => g.ids.length);
+    const m = cfg.board === 'map' ? MAPS[cfg.key] : null;
+    const ptPos = e => `grid-row:${e.fRow ? e.fRow + 8 : e.period};grid-column:${e.fRow ? e.z - (e.fRow === 1 ? 57 : 89) + 3 : e.group}`;
+    const ptCell = e => `<div class="pt-cell nm-pt ${shown(e.id) ? `fam-${e.family}` : ''} ${cls(e.id)}" data-c="${e.id}" style="${ptPos(e)}" ${tipOf(e.id)}><i>${e.z}</i><b>${shown(e.id) ? e.sym : ''}</b><small>${shown(e.id) ? esc(e.name) : ''}</small></div>`;
+    const board = m ? `<div class="card wm-wrap">
+        <svg class="wm-map ${over ? 'over' : ''}" id="wm-map" viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Map: the ${d.many} you have named are green">
+          <path class="wm-other" d="${m.other}"/>${d.items.map(id => m.shapes[id] ? `<path class="wm-c ${cls(id)}" data-c="${id}" d="${m.shapes[id]}" ${tipOf(id)}/>` : '').join('')}
+          ${d.items.map(id => m.dots[id] ? `<circle class="wm-dot ${cls(id)}" data-c="${id}" cx="${m.dots[id][0]}" cy="${m.dots[id][1]}" r="5" ${tipOf(id)}/>` : '').join('')}</svg>
+        <div class="wm-zoom"><button class="btn" data-act="wm-zoom" data-arg="in" aria-label="Zoom in">+</button><button class="btn" data-act="wm-zoom" data-arg="out" aria-label="Zoom out">&minus;</button><button class="btn" data-act="wm-zoom" data-arg="reset" aria-label="Show everything">&#8634;</button></div>
+      </div>`
+      : cfg.board === 'periodic' ? `<div class="card pt-wrap"><div class="pt">${M.ELEMENTS.map(ptCell).join('')}<div class="pt-mark" style="grid-row:6;grid-column:3">57–71</div><div class="pt-mark" style="grid-row:7;grid-column:3">89–103</div><div class="pt-gap" style="grid-row:8"></div></div></div>` : '';
+    const slot = id => `<li class="wm-slot ${cls(id)}" data-c="${id}">${cfg.slot ? `<span class="nm-hint">${cfg.slot(id)}</span>` : ''}<span class="nm-ans">${shown(id) ? esc(ans(id)) : ''}</span></li>`;
+    const endLine = over ? (end.done
+      ? `All ${total} in <b class="num">${clock(end.ms)}</b>${end.best ? ' · new best' : best ? ` · best ${clock(best.ms)}` : ''}`
+      : `<b class="num">${found.size}</b> of ${total} in <b class="num">${clock(end.ms)}</b>. The ${total - found.size} you missed are in red.`) : '';
     view.innerHTML = `
-      <div class="page-head"><div><h1>World map</h1><p>Type every country you can. Each one turns green as soon as it's right, no Enter needed. Abbreviations like UK, DRC or UAE count.</p></div>
+      <div class="page-head"><div><h1>Name all ${total} ${d.many}</h1><p>Type every ${d.one} you can. Each one fills in as soon as it's right, no Enter needed.${cfg.hint ? ` ${cfg.hint}` : ''}</p></div>
         <div class="small muted">${best ? `Best <b class="num" style="color:var(--text)">${clock(best.ms)}</b>` : most ? `Most so far <b class="num" style="color:var(--text)">${most} of ${total}</b>` : ''}</div></div>
       <div class="wm-bar card">
         ${over ? `<div class="wm-end grow">${endLine}</div><button class="btn primary big" data-act="wm-new">New game <span class="kbd">Enter</span></button>`
-        : `<input id="wm-in" class="input grow" placeholder="Type a country" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Country name">
+        : `<input id="wm-in" class="input grow" placeholder="Type ${cfg.type || `a ${d.one}`}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your answer">
           <div class="wm-stat"><b class="num" id="wm-count">${found.size}</b><span>of ${total}</span></div>
-          <div class="wm-stat"><b class="num" id="wm-clock">${clock(mapMs())}</b><span id="wm-clock-note">${mapCur().ms ? 'paused' : 'starts as you type'}</span></div>
+          <div class="wm-stat"><b class="num" id="wm-clock">${clock(allMs(d.id))}</b><span id="wm-clock-note">${allCur(d.id).ms ? 'paused' : 'starts as you type'}</span></div>
           <button class="btn ghost" data-act="wm-quit" ${found.size ? '' : 'disabled'}>Give up</button>`}
       </div>
       <div class="wm-note small" id="wm-note" aria-live="polite"></div>
-      <div class="card wm-wrap">
-        <svg class="wm-map ${over ? 'over' : ''}" id="wm-map" viewBox="0 0 ${WM.w} ${WM.h}" role="img" aria-label="World map, countries you have named in green">
-          <path class="wm-other" d="${WM.other}"/>${MAP_CODES.map(shape).join('')}${MAP_CODES.map(dot).join('')}</svg>
-        <div class="wm-zoom"><button class="btn" data-act="wm-zoom" data-arg="in" aria-label="Zoom in">+</button><button class="btn" data-act="wm-zoom" data-arg="out" aria-label="Zoom out">&minus;</button><button class="btn" data-act="wm-zoom" data-arg="reset" aria-label="Whole world">&#8634;</button></div>
-      </div>
-      <div class="wm-conts section">${D.CONTINENTS.map(cn => { const cs = byCont(cn), n = cs.filter(c => found.has(c.code)).length;
-        return `<div class="card"><div class="card-head"><h2>${cn}</h2><span class="muted small num" data-cont="${cn}">${n} of ${cs.length}</span></div><ol class="wm-slots">${cs.map(slot).join('')}</ol></div>`; }).join('')}</div>
-      ${runs.length ? `<div class="section card"><div class="card-head"><h2>Recent games</h2></div><table class="table"><tbody>${runs.map(r => `<tr><td>${new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+      ${board}
+      ${cfg.lists === false ? '' : `<div class="wm-conts section ${groups.length < 3 ? 'few' : ''}">${groups.map(g => `<div class="card"><div class="card-head"><h2>${esc(g.cn)}</h2><span class="muted small num" data-cont="${esc(g.cn)}">${g.ids.filter(id => found.has(id)).length} of ${g.ids.length}</span></div>
+        <ol class="wm-slots ${cfg.slot ? 'hinted' : ''}">${g.ids.map(slot).join('')}</ol></div>`).join('')}</div>`}
+      ${runs.length ? `<div class="section card"><div class="card-head"><h2>Recent games</h2></div><table class="table"><tbody>${runs.slice(-8).reverse().map(r => `<tr><td>${new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
         <td class="num">${r.found} of ${r.total}</td><td class="num">${clock(r.ms)}</td><td class="small muted">${r.done ? 'All found' : 'Gave up'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
 
+    // Zoom and pan the map by moving its viewBox: buttons, Ctrl+scroll or pinch, drag, double-click.
     const svg = $('#wm-map');
-    // Zoom and pan by moving the viewBox: buttons, Ctrl+scroll or pinch, drag, double-click. Dots and borders stay the same size.
-    const full = { x: 0, y: 0, w: WM.w, h: WM.h };
-    let vb = mapZoom || full;
-    const setVb = (v) => {
-      const w = Math.max(WM.w / 16, Math.min(WM.w, v.w)), h = w * WM.h / WM.w;
-      vb = { w, h, x: Math.max(0, Math.min(WM.w - w, v.x)), y: Math.max(0, Math.min(WM.h - h, v.y)) };
-      mapZoom = vb.w < WM.w ? vb : null;
-      svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
-      svg.style.setProperty('--z', WM.w / vb.w);
-      svg.classList.toggle('zoomed', !!mapZoom);
-    };
-    const pt = e => { const r = svg.getBoundingClientRect(); return [vb.x + (e.clientX - r.left) / r.width * vb.w, vb.y + (e.clientY - r.top) / r.height * vb.h]; };
-    const zoomAt = (f, [cx, cy] = [vb.x + vb.w / 2, vb.y + vb.h / 2]) => setVb({ x: cx - (cx - vb.x) / f, y: cy - (cy - vb.y) / f, w: vb.w / f });
-    setVb(vb);
-    svg.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY / 300), pt(e)); }, { passive: false });
-    svg.addEventListener('dblclick', e => zoomAt(2, pt(e)));
-    let drag = null;
-    svg.addEventListener('pointerdown', e => { if (!mapZoom) return; drag = { x: e.clientX, y: e.clientY, vb }; svg.setPointerCapture(e.pointerId); });
-    svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect();
-      setVb({ ...drag.vb, x: drag.vb.x - (e.clientX - drag.x) / r.width * vb.w, y: drag.vb.y - (e.clientY - drag.y) / r.height * vb.h }); });
-    svg.addEventListener('pointerup', () => { drag = null; $('#wm-in')?.focus(); });
+    let setVb = () => {};
+    if (svg) {
+      const full = { x: 0, y: 0, w: m.w, h: m.h };
+      let vb = allZoom && allZoom.deck === d.id ? allZoom.vb : full;
+      setVb = v => {
+        const w = Math.max(m.w / 16, Math.min(m.w, v.w)), h = w * m.h / m.w;
+        vb = { w, h, x: Math.max(0, Math.min(m.w - w, v.x)), y: Math.max(0, Math.min(m.h - h, v.y)) };
+        allZoom = vb.w < m.w ? { deck: d.id, vb } : null;
+        svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+        svg.style.setProperty('--z', m.w / vb.w);
+        svg.classList.toggle('zoomed', !!allZoom);
+      };
+      const pt = e => { const r = svg.getBoundingClientRect(); return [vb.x + (e.clientX - r.left) / r.width * vb.w, vb.y + (e.clientY - r.top) / r.height * vb.h]; };
+      const zoomAt = (f, [cx, cy] = [vb.x + vb.w / 2, vb.y + vb.h / 2]) => setVb({ x: cx - (cx - vb.x) / f, y: cy - (cy - vb.y) / f, w: vb.w / f });
+      setVb(vb);
+      svg.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY / 300), pt(e)); }, { passive: false });
+      svg.addEventListener('dblclick', e => zoomAt(2, pt(e)));
+      let drag = null;
+      svg.addEventListener('pointerdown', e => { if (!allZoom) return; drag = { x: e.clientX, y: e.clientY, vb }; svg.setPointerCapture(e.pointerId); });
+      svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect();
+        setVb({ ...drag.vb, x: drag.vb.x - (e.clientX - drag.x) / r.width * vb.w, y: drag.vb.y - (e.clientY - drag.y) / r.height * vb.h }); });
+      svg.addEventListener('pointerup', () => { drag = null; $('#wm-in')?.focus(); });
+      actions['wm-zoom'] = a => { a === 'reset' ? setVb(full) : zoomAt(a === 'in' ? 2 : 0.5); $('#wm-in')?.focus(); };
+    }
 
     let quitArmed = 0;
     Object.assign(actions, {
-      'wm-zoom': a => { a === 'reset' ? setVb(full) : zoomAt(a === 'in' ? 2 : 0.5); $('#wm-in')?.focus(); },
-      'wm-new': () => { mapEnd = null; S.map.current = { found: [], ms: 0 }; save(); worldMap(); },
+      'wm-new': () => { allEnd = null; DS().all.current = { found: [], ms: 0 }; save(); nameAll(); },
       'wm-quit': (_, el) => {
         if (Date.now() - quitArmed > 3000) { quitArmed = Date.now(); el.textContent = 'Sure? Give up'; setTimeout(() => { if (el.isConnected) el.textContent = 'Give up'; }, 3000); return; }
-        mapFinish(false);
+        allFinish(false);
       },
     });
-    if (over) { keyHandler = e => { if (e.key === 'Enter') { e.preventDefault(); actions['wm-new'](); } }; return; }
+    // A short pause first, so an Enter meant for the last answer doesn't throw away the result.
+    if (over) { keyHandler = e => { if (e.key === 'Enter' && Date.now() - end.at > 1200) { e.preventDefault(); actions['wm-new'](); } }; return; }
 
-    const input = $('#wm-in'), note = $('#wm-note');
+    const input = $('#wm-in'), note = $('#wm-note'), cur = allCur(d.id);
     const say = (html, kind = '') => { note.innerHTML = html; note.className = `wm-note small ${kind}`; };
-    const tick = () => { $('#wm-clock').textContent = clock(mapMs()); };
     const startClock = () => {
-      if (mapSince) return;
-      mapSince = Date.now(); $('#wm-clock-note').textContent = 'running';
-      clearInterval(mapTick); mapTick = setInterval(() => { if (!$('#wm-clock')) return clearInterval(mapTick); tick(); }, 250);
+      if (allSince) return;
+      allDeck = d.id; allSince = Date.now(); $('#wm-clock-note').textContent = 'running';
+      clearInterval(allTick);
+      allTick = setInterval(() => { const c = $('#wm-clock'); if (!c) return clearInterval(allTick); c.textContent = clock(allMs(d.id)); }, 250);
     };
-    const take = code => {
-      clearTimeout(mapWait);
-      const c = C(code); input.value = ''; input.classList.remove('pending');
-      if (found.has(code)) return say(`You already have ${esc(c.name)}.`, 'muted');
-      found.add(code); mapCur().found.push(code);
-      const k = L.dayKey(Date.now()); S.activity[k] = (S.activity[k] || 0) + 1;
+    const fill = id => {
+      for (const el of view.querySelectorAll(`[data-c="${id}"]`)) {
+        el.classList.add('found', 'just'); el.setAttribute('data-tip', esc(ans(id))); setTimeout(() => el.classList.remove('just'), 1400);
+        if (el.classList.contains('nm-pt')) { const e = EL(id); el.classList.add(`fam-${e.family}`); el.querySelector('b').textContent = e.sym; el.querySelector('small').textContent = e.name; }
+        const a = el.querySelector('.nm-ans'); if (a) a.textContent = ans(id);
+      }
+      const g = groups.find(x => x.ids.includes(id)), c = g && view.querySelector(`[data-cont="${CSS.escape(g.cn)}"]`);
+      if (c) c.textContent = `${g.ids.filter(x => found.has(x)).length} of ${g.ids.length}`;
+    };
+    const take = ids => {
+      clearTimeout(allWait);
+      input.value = ''; input.classList.remove('pending');
+      const fresh = ids.filter(id => !found.has(id));
+      if (!fresh.length) return say(`You already have ${esc(ans(ids[0]))}.`, 'muted');
+      for (const id of fresh) { found.add(id); cur.found.push(id); }
+      const k = L.dayKey(Date.now()); S.activity[k] = (S.activity[k] || 0) + fresh.length;
       save();
-      svg.querySelectorAll(`[data-c="${code}"]`).forEach(el => { el.classList.add('found', 'just'); el.setAttribute('data-tip', esc(c.name)); setTimeout(() => el.classList.remove('just'), 1400); });
-      const li = $(`.wm-slot[data-c="${code}"]`); li.classList.add('found', 'just'); li.textContent = c.name;
-      const cs = D.COUNTRIES.filter(x => x.continent === c.continent);
-      $(`[data-cont="${c.continent}"]`).textContent = `${cs.filter(x => found.has(x.code)).length} of ${cs.length}`;
+      fresh.forEach(fill);
       $('#wm-count').textContent = found.size;
       $('[data-act="wm-quit"]').disabled = false;
-      say(`<b>${esc(c.name)}</b> · ${esc(c.continent)}`, 'good');
-      if (found.size === total) mapFinish(true);
+      const where = fresh.length > 1 ? plural(fresh.length, ...(cfg.unit || [d.one, d.many])) : esc(cfg.where ? cfg.where(fresh[0]) : info(d, fresh[0]).subregionName);
+      say(`<b>${esc(ans(fresh[0]))}</b> · ${where}`, 'good');
+      if (found.size === total) allFinish(true);
     };
     input.addEventListener('input', () => {
-      clearTimeout(mapWait);
+      clearTimeout(allWait);
       if (input.value.trim()) startClock();
-      const g = L.mapGuess(input.value, found);
+      const g = L.guess(idx, input.value, found);
       input.classList.toggle('pending', !!(g && g.wait));
       if (!g) return;
-      if (g.wait) mapWait = setTimeout(() => take(g.code), 700); // "uk" might still become "ukraine"
-      else take(g.code);
+      if (g.wait) allWait = setTimeout(() => take(g.ids), 700); // "uk" might still become "ukraine"
+      else take(g.ids);
     });
     input.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { input.value = ''; clearTimeout(mapWait); return; }
+      if (e.key === 'Escape') { input.value = ''; input.classList.remove('pending'); clearTimeout(allWait); return; }
       if (e.key !== 'Enter' || !input.value.trim()) return;
-      e.preventDefault();
-      const g = L.mapGuess(input.value, found), code = g ? g.code : L.countryMatch.find(input.value); // Enter forgives small typos
-      if (code) take(code);
-      else { say(`"${esc(input.value.trim())}" isn't one of the ${total} countries.`, 'bad'); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.select(); }
+      e.preventDefault(); e.stopPropagation();
+      const g = L.guess(idx, input.value, found), near = g ? null : idx.match.find(input.value); // Enter forgives small typos
+      const ids = g ? g.ids : near ? idx.exact[L.norm(ans(near))] || [near] : null;
+      if (ids) take(ids);
+      else { say(`"${esc(input.value.trim())}" isn't one of the ${total} ${d.many}.`, 'bad'); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.select(); }
     });
     // Typing anywhere on the page goes into the box (after clicking the map or a zoom button, say).
     keyHandler = e => { if (e.target !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) input.focus(); };
     input.focus();
   }
-  function mapFinish(done) {
-    mapPause();
-    const cur = mapCur(), best = mapBest();
-    S.map.runs.push({ ts: Date.now(), found: cur.found.length, total: MAP_CODES.length, ms: cur.ms, done });
-    if (S.map.runs.length > 200) S.map.runs = S.map.runs.slice(-200);
-    mapEnd = { found: cur.found.slice(), ms: cur.ms, done, best: done && (!best || cur.ms < best.ms) }; mapZoom = null;
-    S.map.current = null; save();
-    worldMap();
-    if (done) toast(mapEnd.best ? 'Every country, and a new best time' : 'Every country named');
+  function allFinish(done) {
+    allPause();
+    const d = deck(), cur = allCur(d.id), best = allBest(d.id, d.items.length);
+    DS().all.runs.push({ ts: Date.now(), found: cur.found.length, total: d.items.length, ms: cur.ms, done });
+    if (DS().all.runs.length > 200) DS().all.runs = DS().all.runs.slice(-200);
+    allEnd = { deck: d.id, found: cur.found.slice(), ms: cur.ms, done, best: done && (!best || cur.ms < best.ms), at: Date.now() };
+    allZoom = null; DS().all.current = null; save();
+    nameAll();
+    if (done) toast(allEnd.best ? `Every ${d.one}, and a new best time` : `Every ${d.one} named`);
   }
 
   // ---------- settings ----------

@@ -242,11 +242,13 @@ assert.equal((await st()).settings.deck, 'flags');
 assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched after capitals and cities');
 
 
-// ---- world map: type every country, no Enter, with a reload in the middle ----
+// ---- Countries > Name them all: type every country, no Enter, with a reload in the middle ----
 {
-  await p.goto(url + '#/map'); await p.waitForSelector('#wm-in');
+  await p.goto(url + '#/map'); await p.waitForSelector('#wm-in'); // the old World map link opens it
+  assert.equal(await p.evaluate(() => location.hash), '#/all'); assert.equal(await p.evaluate(() => flagsApp.deck().id), 'countries');
+  assert.equal(await p.locator('[data-nav="all"].active, [data-nav="all"][aria-current="page"]').count() > 0, true, 'Name them all is the current tab');
   const names = await p.evaluate(() => FLAGDATA.COUNTRIES.map(c => [c.code, c.name]));
-  const found = async () => (await st()).map.current?.found || [];
+  const found = async () => (await st()).decks.countries.all.current?.found || [];
   // auto-submit, abbreviations, and "uk" waiting in case it becomes Ukraine
   await p.type('#wm-in', 'drc'); await p.type('#wm-in', 'uk');
   assert.deepEqual(await found(), ['cd']);
@@ -265,12 +267,14 @@ assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched
     if (await p.locator('#wm-in').count() && await p.inputValue('#wm-in')) await p.press('#wm-in', 'Enter'); // names that could still grow wait for a pause; Enter takes them now
   }
   await p.waitForSelector('[data-act="wm-new"]');
-  const m = (await st()).map;
+  const m = (await st()).decks.countries.all;
   assert.equal(m.current, null); assert.equal(m.runs.length, 1); assert(m.runs[0].done && m.runs[0].found === 197 && m.runs[0].ms > 0);
   assert.equal(await p.locator('.wm-slot.found').count(), 197); assert.equal(await p.locator('.wm-c.missed, .wm-dot.missed').count(), 0);
   assert.match(await p.locator('.wm-end').innerText(), /All 197 in/);
   await shot('31-world-map-done');
-  await p.keyboard.press('Enter'); await p.waitForSelector('#wm-in'); assert.equal(await p.locator('#wm-count').innerText(), '0');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+  assert.equal(await p.locator('[data-act="wm-new"]').count(), 1, 'an Enter right after the last answer keeps the result up');
+  await p.waitForTimeout(1200); await p.keyboard.press('Enter'); await p.waitForSelector('#wm-in'); assert.equal(await p.locator('#wm-count').innerText(), '0');
 }
 
 // ---- phone size ----

@@ -1,11 +1,13 @@
 # Atlas
 
 Learn all 197 world flags (the 193 UN members plus Vatican City, Palestine, Kosovo and Taiwan), their capitals,
-191 well-known cities that aren't capitals, the Greek alphabet and the periodic table. Quiz yourself and track what you know over time. Static files, no build,
-works offline.
+191 well-known cities that aren't capitals, where every country and US state is, the Greek alphabet, the periodic table,
+the NATO alphabet, Morse code, Roman numerals, SI prefixes, every country's currency, 60 languages and the Solar System.
+Quiz yourself, name them all against a stopwatch, and track what you know over time. Static files, no build, works offline.
 
-Five modes, switched at the top of the sidebar (or the bar at the top on a phone). Every screen below works the same in
-each, and each mode keeps its own progress, lessons, notes and quiz history:
+Fourteen modes, switched at the top of the sidebar (related ones share a row; on a phone, the bar at the top scrolls
+sideways). Every screen below works the same in each, and each mode keeps its own progress, lessons, notes, quiz history
+and Name them all games:
 
 - **Flags**: name the flag, find the flag among 4, or type the country.
 - **Capitals**: see a country (with its flag) and pick or type its capital, or see a capital and pick its country. Tips
@@ -22,6 +24,25 @@ each, and each mode keeps its own progress, lessons, notes and quiz history:
   symbols, Mg/Mn/Mo, the C, N, P, S and T symbols...), a one-line fact for every element, and Browse shows a real
   periodic table coloured by family (Hide names turns it into a blank-table test). Quiz scopes: periods or families.
 
+- **Countries**: where each of the 197 is. A map zoomed to the country with it highlighted (tiny ones get a ring): name
+  it, find it among 4 maps, or type it. Its Name them all is the world map (it replaced the old World map tab, and keeps
+  its games).
+- **US states**: the 50 on a US map (Alaska and Hawaii inset), with capitals and nicknames in the detail sheet. Lessons
+  by census division, 12 look-alike sets (the Dakotas, Vermont/New Hampshire, the Four Corners...). Postal codes count.
+- **Phonetic**: the NATO alphabet (Alfa, Bravo... Alfa and Juliett as spelled officially; Alpha and Juliet count).
+- **Morse**: 26 letters and 10 digits drawn as dots and dashes, with a Play button that sounds each one. Look-alikes are
+  the codes that are each other backwards (A/N, D/U...).
+- **Roman**: the seven symbols, the subtractive pairs (IV, IX, XL, XC, CD, CM), bigger numbers and famous years, each
+  with its breakdown (MCMXCIX = M + CM + XC + IX).
+- **SI prefixes**: all 24, quetta (10^30) to quecto (10^-30): name the prefix from its symbol and power, or find the symbol.
+- **Currencies**: every country's currency. See the country and its flag, pick or type the currency (the ISO code
+  counts, so "JPY" or "yen"). Shared currencies (euro, CFA franc, US dollar...) are wrong options only where they're
+  actually wrong.
+- **Languages**: 60 languages by how they write their own name (Deutsch, 日本語, Kiswahili) and say hello, with
+  speakers, script and where it's spoken. Lessons by region, related languages together.
+- **Solar system**: the Sun, planets, dwarf planets and the big moons, each a shaded disc in its real colour with a
+  one-line clue. Quizzes go both ways: which body is this, and which clue is about it.
+
 - **Home**: mastered count, reviews due, day streak, today vs your daily goal, next lesson, quick quiz, progress per
   continent, recent quizzes, flags that need work.
 - **Learn**
@@ -37,13 +58,15 @@ each, and each mode keeps its own progress, lessons, notes and quiz history:
   lessons you've finished (**Learned**, also linked from Learn > Lessons; it grows with each lesson), or your weak spots; pick
   Name the flag, Find the flag, Type it, or Mixed; 10, 20, 50 or all. Wrong options are smart (look-alikes and
   neighbours first). Results show your misses with what you answered, "Retry the ones I missed", and personal bests.
-- **World map**: name all 197 countries from memory against a stopwatch. Each one turns green on the map the moment
-  it's typed right (no Enter), and fills its blank under its continent. Abbreviations count (UK, DRC, UAE, USA, NZ,
-  CAR, PNG, KSA...). When what you've typed could still become another country ("uk" for Ukraine, "niger" for Nigeria)
-  or a longer name ("us" for "usa"), it waits for a short pause instead; Enter takes it at once and forgives small
-  typos. The stopwatch starts with your first key and pauses when you leave the page; a game in progress survives a
-  reload. Give up shows the misses in red. Zoom with the buttons, Ctrl+scroll or a double-click, and drag to pan. Shared
-  by all modes; best time and recent games are kept.
+- **Name them all**: name every item in the mode from memory against a stopwatch. Each one fills in the moment it's
+  typed right (no Enter): green on the map for Countries and US states, its cell in a blank periodic table for Elements,
+  and its blank under its group for everything else (blanks show a hint where one helps: the flag, the country, the
+  Greek letter, the code). Abbreviations count (UK, DRC, UAE, USA, NZ, KSA, CA, NY...). When what you've typed could
+  still become something else ("uk" for Ukraine, "niger" for Nigeria) or a longer name ("us" for "usa"), it waits for
+  a short pause instead; Enter takes it at once and forgives small typos. One answer can fill many blanks (typing "euro"
+  in Currencies fills all 27 countries that use it). The stopwatch starts with your first key and pauses when you leave
+  the page; a game in progress survives a reload. Give up shows the misses in red. Maps zoom with the buttons,
+  Ctrl+scroll or a double-click, and drag to pan. Best time and recent games are kept per mode.
 - **Browse**: by area (continent, then region), by country (A to Z table with capital and progress), or all flags.
   Search by name, capital or region; **Hide names** turns the page into a self-test. Click any flag for its detail sheet
   (tip, capital, your answer history, next review, look-alikes, notes); arrow keys step through.
@@ -70,26 +93,31 @@ Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La 
 
 ## Test
 
-- `node e2e-decks.mjs [screenshot-dir]` (same server): the Greek and Elements decks: a lesson, a typed quiz on one
-  family, every Browse mode with Hide names, the periodic table, detail sheet, look-alike drill, and phone size.
+- `node e2e-decks.mjs [screenshot-dir]` (same server): the Greek and Elements decks (a lesson, a typed quiz on one
+  family, every Browse mode with Hide names, the periodic table, detail sheet, look-alike drill), then for each of the
+  nine newer modes a lesson, a typed quiz, Browse, Progress and a full Name them all game, and phone size.
 - `node test.js`: data (197 countries, every flag file, look-alike codes, cities), spaced repetition, typed-answer
-  matching for countries and capitals, World map auto-submit rules and coverage, quiz building, lessons, streaks, and
+  matching for countries and capitals, Name them all auto-submit rules, map coverage, every newer mode's data (lessons
+  cover every item, every name can be typed, Roman numerals, SI powers, currencies),  quiz building, lessons, streaks, and
   upgrading old saved progress.
 - `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through upgrading flags-only
   progress, then in each mode a lesson, quizzes with misses and a retry, reviews, drills, Browse and Progress, plus
-  export/reset/import, switching modes mid-quiz, a full World map game (typing all 197, with a reload midway), and
+  export/reset/import, switching modes mid-quiz, a full Countries Name them all game (typing all 197, with a reload midway), and
   phone size. It imports
   playwright-core from the npx cache (see the path at the top); if that cache updates, point it at a copy whose
   `browsers.json` Firefox revision is in `~/.cache/ms-playwright/`.
 
 ## Files
 
-- `worldmap.js`: the world map (Natural Earth 1:50m, public domain), generated once by `build-worldmap.mjs`.
+- `worldmap.js`, `usmap.js`: the world map (Natural Earth 1:50m, public domain) and the US map (US Census, public
+  domain), with a zoom box per place, generated once by `build-maps.mjs` (its header says how to run it).
 - `decks.js`: the Greek letters and the elements (with their table positions and families), and their look-alike sets.
+- `states.js`: the 50 states (capital, nickname, region and division, a tip), and their look-alike sets.
+- `extra.js`: the NATO alphabet, Morse code, Roman numerals, SI prefixes, currencies, languages and the Solar System.
 - `data.js`: countries (code, name, region, capital, tips, aliases), flag and capital look-alike sets, and cities.
 - `logic.js`: pure logic (scheduling, matching, distractors, lessons, streaks), shared by the app and `test.js`.
-- `app.js`: the UI. Hash routes, one saved state object (`flags.v1` in localStorage, holding `decks.flags`,
-  `decks.capitals`, `decks.cities`), one question engine for quizzes, lessons, reviews and drills. `DECKS` says how each
+- `app.js`: the UI. Hash routes, one saved state object (`flags.v1` in localStorage, holding one entry per mode under
+  `decks`), one question engine for quizzes, lessons, reviews and drills. `DECKS` says how each
   mode shows and asks its items.
 - `flags/*.svg`: flag images from [flagcdn.com](https://flagcdn.com) (public domain, from Wikimedia Commons), in their
   real proportions. `ratios.js` holds each one's width/height so layouts don't jump; if a flag file changes, regenerate it:

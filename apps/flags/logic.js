@@ -97,17 +97,22 @@
   const capitalMatch = matcher(D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => [n, c.code])));
   const matches = countryMatch.matches;
 
-  // World map quiz: a country counts as soon as the typing is exactly one of its names. If that text could still
-  // grow into a country not found yet ("uk" -> Ukraine, "niger" -> Nigeria) or a longer name of the same one
-  // ("us" -> "usa"), wait: the app submits after a pause, so the rest of the word never spills into the next answer.
-  const EXACT = {};
-  for (const c of D.COUNTRIES) for (const n of [c.name, ...c.aliases]) EXACT[norm(n)] = c.code;
-  const EXACT_KEYS = Object.keys(EXACT);
-  function mapGuess(input, found) {
-    const q = norm(input), code = EXACT[q];
-    if (!code) return null;
-    return { code, wait: EXACT_KEYS.some(n => n !== q && n.startsWith(q) && (EXACT[n] === code || !found.has(EXACT[n]))) };
+  // Name them all: an answer counts as soon as the typing is exactly one of its names. One name can fill several
+  // items ("euro"). If the text could still grow into an item not found yet ("uk" -> Ukraine, "niger" -> Nigeria)
+  // or a longer name of the same one ("us" -> "usa"), wait: the app submits after a pause, so the rest of the word
+  // never spills into the next answer. pairs: [name, id].
+  function answerIndex(pairs) {
+    const exact = {};
+    for (const [n, id] of pairs) { const k = norm(n); if (k && !(exact[k] ||= []).includes(id)) exact[k].push(id); }
+    return { exact, keys: Object.keys(exact), match: matcher(pairs) };
   }
+  function guess(index, input, found) {
+    const q = norm(input), ids = index.exact[q];
+    if (!ids) return null;
+    return { ids, wait: index.keys.some(n => n !== q && n.startsWith(q) && index.exact[n].some(id => ids.includes(id) || !found.has(id))) };
+  }
+  const COUNTRY_INDEX = answerIndex(D.COUNTRIES.flatMap(c => [c.name, ...c.aliases].map(n => [n, c.code])));
+  const mapGuess = (input, found) => { const g = guess(COUNTRY_INDEX, input, found); return g && { code: g.ids[0], wait: g.wait }; };
 
   // ---- questions ----
   function shuffle(a, rnd = Math.random) {
@@ -185,13 +190,31 @@
     .map(l => ({ ...l, title: `${name(l.codes[0])} to ${name(l.codes[l.codes.length - 1])}` }));
   const GREEK_LESSONS = inOrder(M.GREEK, M.GREEK_CONTS, id => M.GREEK_BY_ID[id].name, 'g');
   const ELEMENT_LESSONS = inOrder(M.ELEMENTS, M.EL_CONTS, id => M.ELEMENT_BY_ID[id].name, 'e');
+  const ST = window.STATEDATA, X = window.EXTRA;
+  const bySub = (list, subs, pre = '') => lessonsOf(list.map(x => x.id), id => pre + list.find(x => x.id === id).subregion, subs.map(s => ({ ...s, id: pre + s.id })));
+  const MORE_LESSONS = {
+    states: bySub(ST.STATES, ST.DIVISIONS),
+    nato: inOrder(X.NATO, X.NATO_CONTS, id => X.NATO_BY_ID[id].name, 'n'),
+    morse: inOrder(X.MORSE, X.MORSE_CONTS, id => X.MORSE_BY_ID[id].name, 'm'),
+    roman: inOrder(X.ROMAN, X.ROMAN_CONTS, id => X.ROMAN_BY_ID[id].numeral, 'r'),
+    si: inOrder(X.SI, X.SI_CONTS, id => X.SI_BY_ID[id].name, 's'),
+    // By region, related languages together (families alone would leave one-language lessons like Persian).
+    languages: [['Germanic', 0, 'en de nl sv no da is'], ['Romance', 0, 'es fr it pt ro la'], ['Slavic and Celtic', 0, 'ru uk pl cs ga cy'],
+      ['Greek, Finnish, Hungarian, Basque', 0, 'el fi hu eu'], ['The Middle East', 1, 'ar he fa tr hy ka'], ['Africa', 1, 'am ha sw yo zu'],
+      ['Hindi and its neighbours', 2, 'hi ur pa gu ne'], ['East and south India', 2, 'bn mr ta te'], ['East Asia', 3, 'zh yue ja ko mn'],
+      ['Southeast Asia', 3, 'my th vi km id ms fil'], ['The Americas and Pacific', 4, 'qu gn nv haw mi']]
+      .map(([title, c, codes], i) => ({ id: `lg${i + 1}`, title, continent: X.LANG_CONTS[c], codes: codes.split(' ') })),
+    solar: bySub(X.SOLAR, X.SOL_SUBS),
+  };
   const greekMatch = matcher(M.GREEK.flatMap(g => [g.name, ...g.aliases].map(n => [n, g.id])));
   const elementMatch = matcher(M.ELEMENTS.flatMap(e => [e.name, ...e.aliases].map(n => [n, e.id])));
 
   // ---- saved state: validate anything loaded or imported, and upgrade v1 (flags only) to v2 (one entry per deck) ----
-  const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID, greek: M.GREEK_BY_ID, elements: M.ELEMENT_BY_ID };
-  const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {} }])),
-    activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} }, map: { runs: [], current: null } });
+  const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID, countries: D.BY_CODE, states: ST.STATE_BY_ID,
+    greek: M.GREEK_BY_ID, elements: M.ELEMENT_BY_ID, nato: X.NATO_BY_ID, morse: X.MORSE_BY_ID, roman: X.ROMAN_BY_ID, si: X.SI_BY_ID,
+    currencies: D.BY_CODE, languages: X.LANGUAGE_BY_ID, solar: X.SOLAR_BY_ID };
+  const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {}, all: { runs: [], current: null } }])),
+    activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} } });
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = x => Number.isFinite(+x) ? +x : 0;
   function cleanDeck(d, valid) {
@@ -206,22 +229,24 @@
         misses: (Array.isArray(q.misses) ? q.misses : []).filter(m => isObj(m) && valid[m.code])
           .map(m => ({ code: m.code, said: typeof m.said === 'string' ? m.said : D.BY_CODE[m.given] ? D.BY_CODE[m.given].name : null })) }));
     return { cards, quizzes, lessons: Object.fromEntries(Object.entries(d.lessons || {}).filter(([, v]) => isObj(v))),
-      notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')) };
+      notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')), all: cleanAll(d.all, valid) };
   }
-  // World map quiz: finished or given-up runs, and the one in progress (paused whenever you leave the page).
-  function cleanMap(m) {
+  // Name them all: finished or given-up games, and the one in progress (paused whenever you leave the page).
+  function cleanAll(m, valid) {
     if (!isObj(m)) return { runs: [], current: null };
     const runs = (Array.isArray(m.runs) ? m.runs : []).filter(r => isObj(r) && num(r.found) > 0)
-      .map(r => ({ ts: num(r.ts), found: num(r.found), total: num(r.total) || D.COUNTRIES.length, ms: num(r.ms), done: !!r.done })).slice(-200);
+      .map(r => ({ ts: num(r.ts), found: num(r.found), total: num(r.total), ms: num(r.ms), done: !!r.done })).slice(-200);
     const c = m.current;
-    const current = isObj(c) && Array.isArray(c.found) ? { found: c.found.filter(code => D.BY_CODE[code]), ms: num(c.ms) } : null;
+    const current = isObj(c) && Array.isArray(c.found) ? { found: [...new Set(c.found.filter(id => valid[id]))], ms: num(c.ms) } : null;
     return { runs, current };
   }
   function migrate(s) {
     if (!isObj(s)) throw new Error('not a progress file');
     const f = fresh(), set = isObj(s.settings) ? s.settings : {};
     const v1 = s.v !== 2;
-    const decks = v1 ? { flags: { cards: s.cards, quizzes: s.quizzes, lessons: s.lessons, notes: s.notes } } : isObj(s.decks) ? s.decks : {};
+    const decks = v1 ? { flags: { cards: s.cards, quizzes: s.quizzes, lessons: s.lessons, notes: s.notes } } : isObj(s.decks) ? { ...s.decks } : {};
+    // The World map game (Dec 2026) kept its games in s.map; they now belong to the Countries deck's Name them all.
+    if (isObj(s.map) && !(isObj(decks.countries) && decks.countries.all)) decks.countries = { ...(isObj(decks.countries) ? decks.countries : {}), all: s.map };
     const settings = { ...f.settings, ...set, quiz: v1 ? (isObj(set.quiz) ? { flags: set.quiz } : {}) : isObj(set.quiz) ? set.quiz : {} };
     if (!['dark', 'light'].includes(settings.theme)) settings.theme = 'dark';
     if (!(num(settings.goal) > 0)) settings.goal = f.settings.goal;
@@ -229,7 +254,7 @@
     for (const k of Object.keys(settings.quiz)) if (!DECK_IDS[k] || !isObj(settings.quiz[k])) delete settings.quiz[k];
     return { v: 2, decks: Object.fromEntries(Object.entries(DECK_IDS).map(([k, valid]) => [k, cleanDeck(decks[k], valid)])),
       activity: Object.fromEntries(Object.entries(isObj(s.activity) ? s.activity : {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)])),
-      settings, map: cleanMap(s.map) };
+      settings };
   }
 
   // ---- days and streaks ----
@@ -246,5 +271,5 @@
 
   window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
     norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
-    lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, mapGuess, dayKey, streak, fresh, migrate };
+    lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, mapGuess, answerIndex, guess, MORE_LESSONS, dayKey, streak, fresh, migrate };
 })();

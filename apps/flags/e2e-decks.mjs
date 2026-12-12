@@ -1,6 +1,6 @@
 import { firefox } from '/home/ben/.npm/_npx/86170c4cd1c5da32/node_modules/playwright-core/index.mjs';
 import assert from 'assert';
-// The Greek and Elements decks. Run: python3 -m http.server 5192 (in this folder), then node e2e-decks.mjs [screenshot-dir]
+// The decks other than Flags/Capitals/Cities (see e2e.mjs for those). Run: python3 -m http.server 5192 (in this folder), then node e2e-decks.mjs [screenshot-dir]
 const shots = process.argv[2], url = process.env.URL || 'http://127.0.0.1:5192/';
 const b = await firefox.launch({ env: { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: '1' } });
 const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } });
@@ -16,7 +16,7 @@ const NAMES = await p.evaluate(() => ({ ...Object.fromEntries(MOREDATA.GREEK.map
 async function answerOne(wrong) {
   const { q } = await ses();
   if (q.kind === 'name' || q.kind === 'flag') await p.click(`[data-act="pick"][data-arg="${wrong ? q.choices.find(c => c !== q.code) : q.code}"]`);
-  else if (q.kind === 'type') { await p.fill('#type-in', wrong ? 'zzzz' : NAMES[q.code].toLowerCase()); await p.press('#type-in', 'Enter'); }
+  else if (q.kind === 'type') { await p.fill('#type-in', wrong ? 'zzzz' : (NAMES[q.code] || await p.evaluate(c => flagsApp.deck().answers(c)[0], q.code)).toLowerCase()); await p.press('#type-in', 'Enter'); }
   else { await p.focus('#type-in'); await p.keyboard.press(' '); await p.waitForSelector('[data-act="grade"]'); await p.keyboard.press(wrong ? '1' : '2'); return q; }
   await p.waitForSelector('.feedback');
   return q;
@@ -93,6 +93,48 @@ for (const [deck, lesson, first, scopeArg] of [['greek', 'g0-1', 'Alpha', 'gv'],
   await p.goto(url + '#/group/' + (deck === 'greek' ? 'gr0' : 'el1')); await p.waitForTimeout(150); await shot(`${deck}-15-group`);
   await p.keyboard.press('Enter'); await p.waitForSelector('.session'); await runSession(0); await p.waitForSelector('.results-hero');
 }
+
+// ---- the newer decks: a lesson, a typed quiz, Browse, and a full game of Name them all ----
+for (const deck of ['countries', 'states', 'nato', 'morse', 'roman', 'si', 'currencies', 'languages', 'solar']) {
+  await p.click(`#deck-switch [data-act="deck"][data-arg="${deck}"]`); await p.waitForTimeout(150);
+  assert.equal((await st()).settings.deck, deck);
+  await p.goto(url + '#/learn'); await p.waitForTimeout(120); await shot(`${deck}-02-learn`, true);
+  assert.doesNotMatch(await p.locator('#view').innerText(), /undefined|NaN|\[object/, `${deck} learn page text`);
+  const lesson = await p.evaluate(() => flagsApp.deck().lessons[0]);
+  await p.goto(url + `#/lesson/${lesson.id}`); await p.waitForSelector('.study-card'); await shot(`${deck}-03-study`);
+  await p.click('[data-act="lesson-practice"]'); await p.waitForSelector('.session');
+  await runSession(1, { 0: `${deck}-04-q`, 4: `${deck}-05-q` });
+  await p.waitForSelector('.results-hero');
+  assert((await st()).decks[deck].lessons[lesson.id], `${deck} lesson done`);
+  await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="type"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.session');
+  await shot(`${deck}-06-type`); await runSession(0); await p.waitForSelector('.results-hero');
+  const qz = (await st()).decks[deck].quizzes.at(-1); assert.equal(qz.correct, qz.total, `${deck}: every typed answer accepted`);
+  for (const m of ['area', 'country', 'all']) {
+    await p.goto(url + '#/browse'); await p.click(`[data-act="b-mode"][data-arg="${m}"]`); await p.waitForTimeout(100);
+    assert.doesNotMatch(await p.locator('#view').innerText(), /undefined|NaN|\[object/, `${deck} browse ${m}`);
+  }
+  await shot(`${deck}-07-browse`, true);
+  await p.locator('[data-act="tile"]').first().click(); await p.waitForSelector('.sheet'); await shot(`${deck}-08-detail`); await p.keyboard.press('Escape');
+  await p.goto(url + '#/progress'); await p.waitForTimeout(100);
+  assert.doesNotMatch(await p.locator('#view').innerText(), /undefined|NaN|\[object/, `${deck} progress`);
+  // Name them all: type the first answer of everything not yet filled in (one currency can fill many countries)
+  await p.goto(url + '#/all'); await p.waitForSelector('#wm-in'); await shot(`${deck}-09-all-empty`, true);
+  const [ids, total] = await p.evaluate(() => [flagsApp.deck().items, flagsApp.deck().items.length]);
+  for (const id of ids) {
+    if (!(await p.locator('#wm-in').count())) break;
+    if ((await st()).decks[deck].all.current?.found.includes(id)) continue;
+    await p.type('#wm-in', await p.evaluate(c => flagsApp.deck().answers(c)[0], id));
+    if (await p.locator('#wm-in').count() && await p.inputValue('#wm-in')) await p.press('#wm-in', 'Enter');
+    if (ids.indexOf(id) === Math.floor(total / 2)) await shot(`${deck}-10-all-half`, true);
+  }
+  await p.waitForSelector('[data-act="wm-new"]');
+  const run = (await st()).decks[deck].all.runs.at(-1);
+  assert(run.done && run.found === total && run.total === total, `${deck}: named all ${total}`);
+  assert.match(await p.locator('.wm-end').innerText(), new RegExp(`All ${total} in`));
+  await shot(`${deck}-11-all-done`, true);
+}
+// the old World map games now live in Countries, and the maps' Name them all keeps zoom per deck
+assert.equal((await st()).map, undefined);
 
 // matching: typos and aliases pass, a different name doesn't
 const m = await p.evaluate(() => [Logic.greekMatch.matches('sigmma', 'sigma'), Logic.greekMatch.matches('mu', 'nu'), Logic.elementMatch.matches('aluminum', 'Al'),

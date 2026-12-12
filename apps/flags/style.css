@@ -525,3 +525,78 @@ textarea.input { resize: vertical; min-height: 70px; line-height: 1.45; }
 }
 @media (max-width: 640px) { .wm-conts { grid-template-columns: 1fr; } }
 .wm-bar .input.pending { border-color: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
+
+/* ---------- newer decks: letter, code, numeral, prefix and language tokens ---------- */
+.tok { display: inline-flex; align-items: center; justify-content: center; gap: .12em; line-height: 1; color: var(--text); white-space: nowrap; font-weight: 650; }
+.tok.letter { font-family: "Noto Sans Mono", "DejaVu Sans Mono", ui-monospace, monospace; border: 1.5px solid var(--line-strong); border-radius: .18em; background: var(--surface-2); width: 1.5em; height: 1.5em; }
+.tok.roman { font-family: "Noto Serif", "DejaVu Serif", Georgia, serif; font-weight: 600; letter-spacing: .06em; }
+.tok.si b { font-family: "Noto Serif", "DejaVu Serif", Georgia, serif; font-weight: 600; }
+.tok.si small { font-size: .42em; color: var(--text-2); font-weight: 600; align-self: flex-start; margin-top: .1em; }
+.tok.lang { font-weight: 600; white-space: normal; text-align: center; line-height: 1.15; max-width: 12em; }
+.tok.morse { gap: .22em; }
+.tok.morse i { display: inline-block; height: .32em; background: currentColor; border-radius: .16em; }
+.tok.morse i.dit { width: .32em; } .tok.morse i.dah { width: 1em; }
+.tok.xs { font-size: 13px; } .tok.sm { font-size: 19px; } .tok.md { font-size: 34px; } .tok.lg { font-size: 64px; } .tok.xl { font-size: 104px; } .tok.opt { font-size: 46px; }
+.tok.letter.xs { font-size: 11px; } .tok.letter.sm { font-size: 15px; }
+.tok.lang.xs { font-size: 12px; } .tok.lang.sm { font-size: 15px; } .tok.lang.md { font-size: 22px; } .tok.lang.lg { font-size: 38px; } .tok.lang.xl { font-size: 58px; } .tok.lang.opt { font-size: 24px; }
+.tok.roman.xl { font-size: 88px; }
+.tok.morse.xs { font-size: 15px; } .tok.morse.xl { font-size: 84px; }
+@media (max-width: 640px) { .tok.xl { font-size: 70px; } .tok.lang.xl { font-size: 40px; } .tok.roman.xl { font-size: 56px; } .tok.morse.xl { font-size: 54px; } .tok.opt { font-size: 32px; } .tok.lang.opt { font-size: 19px; } }
+.lang-hello { font-size: 22px; color: var(--text-2); }
+.small-btn { min-height: 32px; padding: 5px 12px; font-size: 13px; }
+
+/* solar system: a shaded disc, Saturn with its rings */
+.orb { display: inline-block; flex: none; border-radius: 50%; position: relative; width: var(--s); height: var(--s);
+  background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--c) 70%, #fff) 0, var(--c) 38%, var(--d) 100%); box-shadow: inset -.12em -.1em .3em rgba(0, 0, 0, .35); }
+.orb.ringed::after { content: ''; position: absolute; left: -38%; right: -38%; top: 41%; height: 18%; border-radius: 50%;
+  border: max(1.5px, calc(var(--s) * .05)) solid color-mix(in srgb, var(--c) 80%, #fff); transform: rotate(-16deg); opacity: .85; }
+.orb.xs { --s: 16px; } .orb.sm { --s: 26px; } .orb.md { --s: 54px; } .orb.lg { --s: 110px; } .orb.xl { --s: 150px; } .orb.opt { --s: 70px; }
+.orb.ringed.xs, .orb.ringed.sm { margin: 0 6px; }
+.clue { max-width: 560px; margin: 0; text-align: center; font-size: 19px; line-height: 1.45; }
+.clue-opt { text-align: left; font-size: 15px; line-height: 1.4; font-weight: 500; }
+@media (max-width: 640px) { .orb.xl { --s: 110px; } .clue { font-size: 16px; } }
+
+/* maps: zoomed views (stage, options, detail) and outlines */
+.rmap { display: block; max-width: 100%; height: auto; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.rmap use { fill: color-mix(in srgb, var(--surface-3) 55%, var(--line-strong)); stroke: var(--bg); stroke-width: .8; }
+.rmap .hl { fill: var(--accent); stroke: var(--bg); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.rmap .hl-ring { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.stage-map { width: min(640px, 100%); }
+.opt-map { width: 100%; pointer-events: none; }
+.sil { display: inline-block; flex: none; vertical-align: middle; }
+.sil path, .sil circle { fill: var(--text-2); }
+.wall.sils { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+
+/* phone: the mode switcher becomes one row that scrolls sideways */
+@media (max-width: 760px) {
+  .deckbar .deck-rows { display: flex; grid-template-columns: none; overflow-x: auto; scrollbar-width: none; gap: 6px; }
+  .deckbar .deck-rows::-webkit-scrollbar { display: none; }
+  .deckbar .seg { display: inline-flex; width: auto; flex: none; flex-wrap: nowrap; }
+  .deckbar .deck-seg button { flex: none; padding: 7px 10px; font-size: 13px; }
+}
+
+/* name them all: blanks with a hint (a flag, a symbol, a country), and the blank periodic table */
+.wm-slots.hinted .wm-slot { display: flex; align-items: center; gap: 8px; }
+.nm-hint { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 55%; }
+.nm-q { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-slot.found .nm-q, .wm-slot.missed .nm-q { color: var(--text-2); }
+.nm-ans { min-width: 0; }
+.wm-slots.hinted .nm-ans { flex: 1; }
+.wm-conts.few { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nm-pt { cursor: default; background: var(--surface-2); border: 1px dashed var(--line-strong); }
+.nm-pt:hover { transform: none; box-shadow: none; }
+.nm-pt.found { border-style: solid; }
+.nm-pt.missed { background: var(--bad-soft); border: 1px solid transparent; }
+.nm-pt.missed b, .nm-pt.missed small { color: var(--bad); }
+.nm-pt.just { animation: pop .4s ease; }
+/* hints that are words (a country, a capital's country) sit above the answer so neither gets cut off */
+.wm-slots.hinted .wm-slot:has(.nm-q) { flex-direction: column; align-items: stretch; gap: 1px; padding-top: 5px; padding-bottom: 5px; }
+.wm-slot:has(.nm-q) .nm-hint { max-width: 100%; min-width: 0; }
+.wm-slot:has(.nm-q) .nm-ans { min-height: 1.3em; }
+:root[data-theme="light"] .rmap { background: #dfeaf6; }
+:root[data-theme="light"] .rmap use { fill: #c3cad5; stroke: #fff; }
+:root[data-theme="light"] .rmap .hl { stroke: #fff; }
+:root[data-theme="light"] .orb { box-shadow: inset -.12em -.1em .3em rgba(0, 0, 0, .25), 0 0 0 1px rgba(0, 0, 0, .1); }
+:root[data-theme="light"] .orb.ringed::after { border-color: color-mix(in srgb, var(--c) 55%, var(--d)); }
+.sil-map { border-radius: 6px; flex: none; }
+.sil-map .hl-ring { stroke-width: 2px; }
