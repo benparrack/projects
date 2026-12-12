@@ -60,6 +60,18 @@ for (const [deck, lesson, first, scopeArg] of [['greek', 'g0-1', 'Alpha', 'gv'],
   await p.waitForSelector('.results-hero'); await shot(`${deck}-10-results`, true);
   d = (await st()).decks[deck];
   assert.equal(d.quizzes.length, 1); assert.equal(d.quizzes[0].total, 7); assert.equal(d.quizzes[0].correct, 6);
+  // "Learned" quiz: every item from the finished lessons, reached from Learn, set to all of them
+  const lessonCodes = await p.evaluate(id => flagsApp.deck().lessons.find(l => l.id === id).codes, lesson);
+  await p.goto(url + '#/learn'); await p.click('[data-act="quiz-learned"]'); await p.waitForSelector('[data-act="q-scope"][data-arg="learned"].on');
+  assert.equal(await p.locator('.summary-card .count').innerText(), String(lessonCodes.length));
+  await shot(`${deck}-10b-learned-setup`);
+  await p.click('[data-act="q-start"]'); await p.waitForSelector('.session');
+  const asked = new Set();
+  for (let k = 0; k < 50; k++) { const s = await ses(); if (!s || s.done) break; asked.add(s.q.code); await answerOne(false); if (s.q.kind !== 'card') { await p.keyboard.press('Enter'); await p.waitForTimeout(60); } }
+  assert.deepEqual([...asked].sort(), [...lessonCodes].sort(), 'learned quiz asks exactly the finished lesson');
+  // leaving Learned puts a normal length back
+  await p.goto(url + '#/quiz'); await p.click('[data-act="q-scope"][data-arg="world"]');
+  assert.equal((await st()).settings.quiz[deck].length, 20);
   // typos are forgiven, other names are not
   // browse in every mode, with names hidden
   for (const m of ['area', 'country', 'all']) {

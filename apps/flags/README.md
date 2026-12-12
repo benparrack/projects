@@ -33,7 +33,8 @@ each, and each mode keeps its own progress, lessons, notes and quiz history:
   - **Weak spots**: drills the flags you've missed recently.
   - **Look-alikes**: 36 sets of easily confused flags (Chad/Romania, Indonesia/Monaco/Poland, the Nordic crosses...),
     side by side with what tells them apart, plus a drill where the wrong options all come from the set.
-- **Quiz**: pick the whole world, continents, regions, hand-picked countries, look-alike sets or your weak spots; pick
+- **Quiz**: pick the whole world, continents, regions, hand-picked countries, look-alike sets, everything from the
+  lessons you've finished (**Learned**, also linked from Learn > Lessons; it grows with each lesson), or your weak spots; pick
   Name the flag, Find the flag, Type it, or Mixed; 10, 20, 50 or all. Wrong options are smart (look-alikes and
   neighbours first). Results show your misses with what you answered, "Retry the ones I missed", and personal bests.
 - **Browse**: by area (continent, then region), by country (A to Z table with capital and progress), or all flags.

@@ -298,6 +298,8 @@
 
   // ---------- lessons ----------
   const nextLesson = () => deck().lessons.find(l => !DS().lessons[l.id]);
+  // Everything from the lessons you've finished, in lesson order.
+  const learnedCodes = () => [...new Set(deck().lessons.filter(l => DS().lessons[l.id]).flatMap(l => l.codes))].filter(id => deck().valid[id]);
   const lessonById = id => deck().lessons.find(l => l.id === id);
 
   // ---------- deck switcher ----------
@@ -421,7 +423,7 @@
         </div>` : ''}
       </div>
       <div class="section">
-        <div class="section-head"><h2>Lessons</h2><span class="muted small">${doneCount} of ${d.lessons.length} done</span></div>
+        <div class="section-head"><h2>Lessons</h2><span class="muted small">${doneCount} of ${d.lessons.length} done${doneCount ? ` · <a href="#/quiz" data-act="quiz-learned" style="color:var(--accent);font-weight:600">Quiz all ${learnedCodes().length} you've learned</a>` : ''}</span></div>
         ${(d.conts.every(cn => d.lessons.filter(l => l.continent === cn).length <= 1) ? [null] : d.conts).map(cn => `<div class="continent-block">${cn ? `<h3>${cn}</h3>` : ''}<div class="lesson-grid">${d.lessons.filter(l => !cn || l.continent === cn).map(l => {
           const k = counts(l.codes), done = DS().lessons[l.id], isNext = next && next.id === l.id;
           return `<div class="card lesson ${isNext ? 'next' : ''}" data-go="#/lesson/${l.id}" tabindex="0" role="link">
@@ -437,6 +439,7 @@
           <h3>${esc(g.title)}</h3><div class="flags-row">${g.codes.slice(0, 6).map(d.groupArt).join('')}</div>
           <div class="small faint">${g.codes.map(c => esc(d.title(c))).join(', ')}</div></div>`).join('')}</div>
       </div>` : ''}`;
+    actions['quiz-learned'] = () => { S.settings.quiz[d.id] = { ...quizCfg(), scope: 'learned', length: 'all' }; save(); go('#/quiz'); };
   }
 
   function studyCardBody(d, id) {
@@ -545,6 +548,7 @@
       case 'groups': return [...new Set(d.groups.filter(g => q.groups.includes(g.id)).flatMap(g => g.codes))];
       case 'items': return (q.items || []).filter(id => d.valid[id]);
       case 'weak': return L.weakest(DS().cards, 30, d.valid);
+      case 'learned': return learnedCodes();
       default: return d.items;
     }
   }
@@ -557,12 +561,13 @@
       case 'groups': return `Look-alikes: ${list(d.groups.filter(g => q.groups.includes(g.id)).map(g => g.title))}`;
       case 'items': return q.label || `${plural(q.items.length, d.one, d.many)}`;
       case 'weak': return 'Weak spots';
+      case 'learned': return `Learned in lessons`;
       default: return d.words.world;
     }
   }
   const qLen = (q, n) => q.length === 'all' ? n : Math.min(q.length, n);
   // Same scope + type + length = comparable attempts for "personal best".
-  const qKey = q => [q.scope, q.kind, q.length, { continents: q.continents, regions: q.subregions, groups: q.groups, countries: q.custom, items: q.items }[q.scope]?.slice().sort() || ''].join('|');
+  const qKey = q => [q.scope, q.kind, q.length, { continents: q.continents, regions: q.subregions, groups: q.groups, countries: q.custom, items: q.items, learned: q.scope === 'learned' ? learnedCodes() : [] }[q.scope]?.slice().sort() || ''].join('|');
 
   let pickFilter = '';
   function quizSetup() {
@@ -575,7 +580,7 @@
     const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
     const countIn = f => d.items.filter(id => f(info(d, id))).length;
     const pickShown = () => { const f = L.norm(pickFilter); return D.COUNTRIES.filter(c => !f || L.norm([c.name, c.capital, c.subregionName, c.continent, ...c.aliases].join(' ')).includes(f)).map(c => c.code); };
-    const scopes = [['world', d.words.world], ['continents', d.words.conts], ['regions', d.words.subs], ...(d.country ? [['countries', 'Pick countries']] : []), ...(d.groups.length ? [['groups', 'Look-alikes']] : []), ['weak', 'Weak spots']];
+    const scopes = [['world', d.words.world], ['continents', d.words.conts], ['regions', d.words.subs], ...(d.country ? [['countries', 'Pick countries']] : []), ...(d.groups.length ? [['groups', 'Look-alikes']] : []), ['learned', 'Learned'], ['weak', 'Weak spots']];
     const subChip = s => `<button class="chip ${q.subregions.includes(s.id) ? 'on' : ''}" data-act="q-sub" data-arg="${s.id}">${esc(s.name)} <span class="faint">${countIn(c => c.subregion === s.id)}</span></button>`;
     const scopeBody = {
       world: `<p class="muted">All ${d.items.length} ${d.many}. Pick a length below for a random set.</p>`,
@@ -587,6 +592,8 @@
           <div class="small muted" style="margin-top:10px">${q.custom.length} selected${d.id === 'cities' ? ` · ${plural(codes.length, 'city', 'cities')} in them` : ''}</div><div class="pick-list" id="pick-list"></div>`,
       groups: `<div class="row" style="margin-bottom:12px"><button class="btn" data-act="q-groups-all">${q.groups.length === d.groups.length ? 'Clear all' : 'Select all sets'}</button></div>
           <div class="chips">${d.groups.map(g => `<button class="chip ${q.groups.includes(g.id) ? 'on' : ''}" data-act="q-group" data-arg="${g.id}">${g.codes.slice(0, 3).map(d.micro).join('')} ${esc(g.title)}</button>`).join('')}</div>`,
+      learned: `<p class="muted">${codes.length ? `All ${codes.length} ${d.many} from the ${plural(d.lessons.filter(l => DS().lessons[l.id]).length, 'lesson', 'lessons')} you've finished. It grows as you finish more.` : `Nothing here yet. Finish a lesson in Learn and its ${d.many} show up here.`}</p>
+          ${codes.length ? `<div class="row wrap" style="gap:8px;margin-top:12px;max-height:190px;overflow:auto">${codes.map(id => `<button class="plain-btn" data-act="detail" data-arg="${id}" data-list="${codes.join(',')}" data-tip="${esc(d.title(id))}">${d.mini(id)}</button>`).join('')}</div>` : ''}`,
       weak: `<p class="muted">${codes.length ? `Your ${codes.length} weakest ${d.many}, based on recent misses.` : `Nothing here yet. ${cap(d.many)} you miss will show up as weak spots.`}</p>`,
     }[q.scope];
 
@@ -619,7 +626,7 @@
       </div>`;
 
     Object.assign(actions, {
-      'q-scope': s => { pickFilter = ''; setQ({ scope: s }); },
+      'q-scope': s => { pickFilter = ''; setQ({ scope: s, ...(s === 'learned' ? { length: 'all' } : q.scope === 'learned' && q.length === 'all' ? { length: 20 } : {}) }); },
       'q-cont': cn => setQ({ continents: toggle(q.continents, cn) }),
       'q-sub': id => setQ({ subregions: toggle(q.subregions, id) }),
       'q-group': id => setQ({ groups: toggle(q.groups, id) }),
@@ -1160,7 +1167,7 @@
     tipEl.style.top = (e.clientY + h + 22 > innerHeight ? e.clientY - h - 12 : e.clientY + 18) + 'px';
   });
 
-  window.flagsApp = { state: () => S, session: () => session }; // for e2e.mjs
+  window.flagsApp = { state: () => S, session: () => session, deck: () => deck() }; // for e2e.mjs
   actionsInit();
   applyTheme();
   route();
