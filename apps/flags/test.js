@@ -84,8 +84,12 @@ const okc = (s, c) => assert(L.capitalMatch.matches(s, c), `${s} should be the c
 const noc = (s, c) => assert(!L.capitalMatch.matches(s, c), `${s} should not be the capital of ${c}`);
 okc('Paris', 'fr'); okc('washington dc', 'us'); okc('Washington, D.C.', 'us'); okc('Kiev', 'ua'); okc('Kyiv', 'ua'); okc('chisinau', 'md');
 okc('La Paz', 'bo'); okc('Sucre', 'bo'); okc('Cape Town', 'za'); okc('Pretoria', 'za'); okc('Reykjavik', 'is'); okc('St Johns', 'ag');
-okc('Sanaa', 'ye'); okc('Nuku alofa', 'to'); okc('Kuwait', 'kw'); okc('Bratislava', 'sk'); okc('Ljubljana', 'si'); okc('Ouagadougou', 'bf');
+okc('Sanaa', 'ye'); okc('Nuku alofa', 'to'); okc('Kuwait City', 'kw'); okc('Panama City', 'pa'); okc('Bratislava', 'sk'); okc('Ljubljana', 'si'); okc('Ouagadougou', 'bf');
 noc('Kingston', 'vc'); noc('Kingstown', 'jm'); noc('Sydney', 'au'); noc('Vienna', 'au'); noc('Bratislava', 'si'); noc('Niamey', 'ng');
+// full names only: no abbreviations or cut-down forms, not even with Enter's typo forgiveness
+for (const [t, c] of [['Kuwait', 'kw'], ['Panama', 'pa'], ['Guatemala', 'gt'], ['Vatican', 'va'], ['Washington', 'us'], ['Kotte', 'lk'], ['DC', 'us'], ['KL', 'my'], ['BA', 'ar'], ['CDMX', 'mx'], ['Addis', 'et']]) {
+  noc(t, c); assert.notEqual(L.capitalMatch.find(t), c, `${t} is not taken as ${c}`);
+}
 assert.equal(L.capitalMatch.find('Canberra'), 'au'); assert.equal(L.capitalMatch.find('zzzz'), null);
 for (const g of D.CAP_GROUPS) for (const c of g.codes) assert(D.BY_CODE[c], `bad capital look-alike ${c}`);
 const capNames = D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => L.norm(n)));

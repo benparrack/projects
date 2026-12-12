@@ -326,10 +326,11 @@
     mn: 'Ulaanbaatar is the coldest capital in the world.',
   };
   const CAP_ALIASES = {
-    us: ['Washington', 'Washington DC'], ua: ['Kiev'], kz: ['Nur-Sultan'], mm: ['Nay Pyi Taw', 'Naypyitaw'],
-    lk: ['Kotte', 'Colombo'], bo: ['La Paz'], za: ['Cape Town', 'Bloemfontein'], my: ['Putrajaya'], sz: ['Lobamba'],
-    ch: ['Berne'], mn: ['Ulan Bator'], tm: ['Ashkhabad'], ki: ['South Tarawa'], kw: ['Kuwait'], pa: ['Panama'],
-    gt: ['Guatemala'], va: ['Vatican'], lu: ['Luxembourg City'], sm: ['City of San Marino'], vn: ['Ha Noi'],
+    // Other full names only: no abbreviations or cut-down forms (not "Washington", "Kuwait" or "Kotte").
+    us: ['Washington DC'], ua: ['Kiev'], kz: ['Nur-Sultan'], mm: ['Nay Pyi Taw', 'Naypyitaw'],
+    lk: ['Colombo'], bo: ['La Paz'], za: ['Cape Town', 'Bloemfontein'], my: ['Putrajaya'], sz: ['Lobamba'],
+    ch: ['Berne'], mn: ['Ulan Bator'], tm: ['Ashkhabad'], ki: ['South Tarawa'],
+    lu: ['Luxembourg City'], sm: ['City of San Marino'], vn: ['Ha Noi'],
     to: ['Nukualofa'], is: ['Reykjavik'], ps: ['East Jerusalem'],
   };
   // Capitals people mix up, with what tells them apart.

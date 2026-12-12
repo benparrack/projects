@@ -77,7 +77,8 @@ and Name them all games:
 
 Typed answers forgive small typos, swapped letters, accents, "St." for "Saint", and common aliases (Ivory Coast, Czech
 Republic, USA, Burma...), but never accept another country's name ("Austria" is wrong for Australia, "Niger" for Nigeria).
-Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La Paz, Pretoria or Cape Town).
+Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La Paz, Pretoria or Cape Town), but only
+full names: no abbreviations or cut-down forms (Kuwait City, not Kuwait; Washington DC, not Washington).
 
 ## Run
 

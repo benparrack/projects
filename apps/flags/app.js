@@ -353,7 +353,7 @@
         cells: (id, hidden) => [flag(id, 60, 36), `<b>${esc(C(id).name)}</b>`, hidden ? '<span class="faint">Hidden, click to reveal</span>' : `<b>${esc(C(id).capital)}</b>`,
           `<span class="muted small">${esc(C(id).subregionName)}</span>`] },
       answers: id => [C(id).capital, ...C(id).capitalAliases],
-      all: { slot: id => `<span class="nm-q">${esc(C(id).name)}</span>`, type: 'a capital', hint: 'Each blank shows its country. Old names like Kiev or Rangoon count.', where: id => C(id).name },
+      all: { slot: id => `<span class="nm-q">${esc(C(id).name)}</span>`, type: 'a capital', hint: 'Each blank shows its country. Full names only (Kuwait City, not Kuwait); old names like Kiev count.', where: id => C(id).name },
     },
     cities: {
       id: 'cities', name: 'Cities', one: 'city', many: 'cities', items: D.CITIES.map(c => c.id), valid: D.CITY_BY_ID, country: id => CITY(id).country,
