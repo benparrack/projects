@@ -14,7 +14,8 @@ and Name them all games:
   for the classic traps (Canberra not Sydney, Ottawa not Toronto, La Paz and Sucre), 32 sets of capitals people mix up,
   and a "Not the biggest city" drill.
 - **Cities**: see a city and pick or type its country, or see a country and pick which city is in it. Each city has a
-  one-line "known for" note, and wrong options always come from different countries.
+  one-line "known for" note, and wrong options always come from different countries. Full names only, for cities and
+  countries alike: no abbreviations or cut-down forms (not LA, NYC, St Petersburg or Rio; not USA, UK, DRC or St Lucia).
 
 - **Greek**: the 24 letters, capital and small. Name the letter, find it among 4, or type its name. Each has how it
   sounds and where you'll meet it (π, Σ, Δ, λ, μ...). Four lessons of six, plus 8 look-alike sets (η/n, ν/v, ρ/p, ζ/ξ,

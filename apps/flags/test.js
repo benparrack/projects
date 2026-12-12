@@ -105,6 +105,22 @@ for (const c of D.CITIES) {
   assert.equal(d.length, 3);
   assert.equal(new Set([c.country, ...d.map(x => D.CITY_BY_ID[x].country)]).size, 4, `${c.id}: options share a country`);
 }
+// Cities takes full names only: its countries leave out abbreviations and cut-downs, and "St" doesn't stand for "Saint"
+for (const a of D.SHORT_NAMES) assert(D.COUNTRIES.some(c => c.aliases.includes(a) && !c.fullAliases.includes(a)), `short name ${a} is an alias`);
+for (const [t, c] of [['USA', 'us'], ['US', 'us'], ['UK', 'gb'], ['DRC', 'cd'], ['UAE', 'ae'], ['St Lucia', 'lc'], ['St Kitts and Nevis', 'kn'], ['Czech', 'cz'], ['Bosnia', 'ba'], ['NZ', 'nz'], ['America', 'us']]) {
+  assert(!L.countryFullMatch.matches(t, c), `${t} is not taken in Cities`); assert(L.countryMatch.matches(t, c), `${t} still works elsewhere`);
+}
+for (const [t, c] of [['United States', 'us'], ['united states of america', 'us'], ['United Kingdom', 'gb'], ['Great Britain', 'gb'], ['Saint Lucia', 'lc'], ['Ivory Coast', 'ci'], ['Czech Republic', 'cz'], ['DR Congo', 'cd'], ['Democratic Republic of the Congo', 'cd'], ['Bosnia and Herzegovina', 'ba'], ['Untied States', 'us']])
+  assert(L.countryFullMatch.matches(t, c), `${t} counts in Cities`);
+for (const c of D.COUNTRIES) assert(L.countryFullMatch.matches(c.name, c.code), `${c.name} counts in Cities`);
+{
+  const idx = L.answerIndex(D.CITIES.flatMap(c => [c.name, ...c.aliases].map(n => [n, c.id])), L.strictNorm), none = new Set();
+  for (const t of ['LA', 'NYC', 'HCMC', 'St Petersburg', 'Rio', 'Cluj', 'Joburg']) { assert.equal(L.guess(idx, t, none), null, t); assert.equal(idx.match.find(t), null, `${t} with Enter`); }
+  for (const t of ['Los Angeles', 'New York City', 'Saint Petersburg', 'Bombay', 'Saigon']) assert(L.guess(idx, t, none), t);
+  for (const c of D.CITIES) assert(L.guess(idx, c.name, new Set(D.CITIES.map(x => x.id).filter(x => x !== c.id)))?.ids.includes(c.id), `${c.name} can be typed`);
+}
+// everywhere else, "St" still stands for "Saint"
+assert(L.countryMatch.matches('St Lucia', 'lc')); assert(L.capitalMatch.matches("Saint John's", 'ag'));
 const cityLessons = L.CITY_LESSONS.flatMap(l => l.codes);
 assert.equal(cityLessons.length, D.CITIES.length); assert.equal(new Set(cityLessons).size, D.CITIES.length);
 const cq = L.buildQuiz(D.CITIES.map(c => c.id), 'mixed', 30, rnd, L.cityDistractors);

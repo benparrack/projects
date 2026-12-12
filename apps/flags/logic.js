@@ -62,8 +62,10 @@
   }
 
   // ---- answer matching ----
-  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/&/g, ' and ').replace(/\bst\b\.?/g, 'saint').replace(/^the\s+/, '')
+  const norm = s => strictNorm(s.replace(/\bst\b\.?/gi, 'saint'));
+  // Without "St." -> "Saint", for modes that take full names only: "St Lucia" is then too far from "Saint Lucia" to count.
+  const strictNorm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/&/g, ' and ').replace(/^the\s+/, '')
     .replace(/[^a-z0-9]+/g, ' ').trim();
 
   // Edit distance where swapping two neighbouring letters counts as one typo.
@@ -79,10 +81,10 @@
 
   // A typed answer is right if it's the name (or an alias), allowing small typos,
   // but never when it is closer to some other entry ("Austria" for Australia).
-  function matcher(pairs) {
-    const names = pairs.map(([n, id]) => [norm(n), id]);
+  function matcher(pairs, nf = norm) {
+    const names = pairs.map(([n, id]) => [nf(n), id]);
     const best = (input, prefer) => {
-      const q = norm(input);
+      const q = nf(input);
       if (!q) return null;
       let id = null, bestD = Infinity;
       for (const [n, c] of names) {
@@ -94,6 +96,7 @@
     return { matches: (input, id) => best(input, id) === id, find: input => best(input) };
   }
   const countryMatch = matcher(D.COUNTRIES.flatMap(c => [c.name, ...c.aliases].map(n => [n, c.code])));
+  const countryFullMatch = matcher(D.COUNTRIES.flatMap(c => [c.name, ...c.fullAliases].map(n => [n, c.code])), strictNorm);
   const capitalMatch = matcher(D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => [n, c.code])));
   const matches = countryMatch.matches;
 
@@ -101,13 +104,13 @@
   // items ("euro"). If the text could still grow into an item not found yet ("uk" -> Ukraine, "niger" -> Nigeria)
   // or a longer name of the same one ("us" -> "usa"), wait: the app submits after a pause, so the rest of the word
   // never spills into the next answer. pairs: [name, id].
-  function answerIndex(pairs) {
+  function answerIndex(pairs, nf = norm) {
     const exact = {};
-    for (const [n, id] of pairs) { const k = norm(n); if (k && !(exact[k] ||= []).includes(id)) exact[k].push(id); }
-    return { exact, keys: Object.keys(exact), match: matcher(pairs) };
+    for (const [n, id] of pairs) { const k = nf(n); if (k && !(exact[k] ||= []).includes(id)) exact[k].push(id); }
+    return { exact, keys: Object.keys(exact), match: matcher(pairs, nf), norm: nf };
   }
   function guess(index, input, found) {
-    const q = norm(input), ids = index.exact[q];
+    const q = index.norm(input), ids = index.exact[q];
     if (!ids) return null;
     return { ids, wait: index.keys.some(n => n !== q && n.startsWith(q) && index.exact[n].some(id => ids.includes(id) || !found.has(id))) };
   }
@@ -278,6 +281,6 @@
   }
 
   window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
-    norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
+    norm, strictNorm, lev, matcher, matches, countryMatch, countryFullMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
     lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, mapGuess, answerIndex, guess, MORE_LESSONS, dayKey, streak, fresh, migrate };
 })();

@@ -372,8 +372,8 @@
 
   // ---- well-known cities that are not national capitals: [name, country, note, aliases] ----
   const CITY_ROWS = [
-    ['New York', 'us', 'Largest US city; home of Wall Street and the UN headquarters.', ['New York City', 'NYC']],
-    ['Los Angeles', 'us', 'Second-largest US city; home of Hollywood.', ['LA']],
+    ['New York', 'us', 'Largest US city; home of Wall Street and the UN headquarters.', ['New York City']],
+    ['Los Angeles', 'us', 'Second-largest US city; home of Hollywood.'],
     ['Chicago', 'us', 'Third-largest US city, on Lake Michigan.'],
     ['Houston', 'us', "Biggest city in Texas; NASA's Mission Control."],
     ['San Francisco', 'us', 'Golden Gate Bridge; next to Silicon Valley.'],
@@ -390,7 +390,7 @@
     ['Cancún', 'mx', 'Caribbean beach resort on the Yucatán Peninsula.', ['Cancun']],
     ['Tijuana', 'mx', 'Border city next to San Diego.'],
     ['São Paulo', 'br', "Brazil's largest city and business capital.", ['Sao Paulo']],
-    ['Rio de Janeiro', 'br', 'Christ the Redeemer and Copacabana; the capital until 1960.', ['Rio']],
+    ['Rio de Janeiro', 'br', 'Christ the Redeemer and Copacabana; the capital until 1960.'],
     ['Salvador', 'br', "Brazil's first colonial capital, in Bahia."],
     ['Manaus', 'br', 'In the heart of the Amazon rainforest.'],
     ['Córdoba', 'ar', "Argentina's second-largest city.", ['Cordoba']],
@@ -405,11 +405,11 @@
     ['Guayaquil', 'ec', "Ecuador's largest city and main port."],
     ['Maracaibo', 've', 'Oil city on Lake Maracaibo.'],
     ['La Paz', 'bo', "Bolivia's seat of government, about 3,600 m up."],
-    ['Santa Cruz de la Sierra', 'bo', "Bolivia's largest city, in the eastern lowlands.", ['Santa Cruz']],
+    ['Santa Cruz de la Sierra', 'bo', "Bolivia's largest city, in the eastern lowlands."],
     ['Ciudad del Este', 'py', 'Trading city where Paraguay, Brazil and Argentina meet.'],
-    ['Santiago de los Caballeros', 'do', 'Second city of the Dominican Republic.', ['Santiago']],
+    ['Santiago de los Caballeros', 'do', 'Second city of the Dominican Republic.'],
     ['Montego Bay', 'jm', "Resort city on Jamaica's north coast."],
-    ['Antigua Guatemala', 'gt', 'Colonial former capital surrounded by volcanoes.', ['Antigua']],
+    ['Antigua Guatemala', 'gt', 'Colonial former capital surrounded by volcanoes.'],
     ['Manchester', 'gb', 'Industrial Revolution city in north-west England.'],
     ['Birmingham', 'gb', "England's second-largest city."],
     ['Liverpool', 'gb', 'Port city; home of the Beatles.'],
@@ -454,7 +454,7 @@
     ['Bergen', 'no', 'Rainy harbour city among the fjords.'],
     ['Aarhus', 'dk', "Denmark's second city."],
     ['Tampere', 'fi', "Finland's largest inland city."],
-    ['Saint Petersburg', 'ru', 'Founded by Peter the Great; the capital until 1918.', ['St Petersburg', 'Leningrad']],
+    ['Saint Petersburg', 'ru', 'Founded by Peter the Great; the capital until 1918.', ['Leningrad']],
     ['Novosibirsk', 'ru', 'Largest city in Siberia.'],
     ['Vladivostok', 'ru', 'Pacific port at the end of the Trans-Siberian Railway.'],
     ['Kazan', 'ru', 'Capital of Tatarstan, on the Volga.'],
@@ -468,7 +468,7 @@
     ['Split', 'hr', "Built around a Roman emperor's palace."],
     ['Dubrovnik', 'hr', 'Walled city on the Adriatic.'],
     ['Novi Sad', 'rs', 'On the Danube; hosts the EXIT festival.'],
-    ['Cluj-Napoca', 'ro', 'Main city of Transylvania.', ['Cluj']],
+    ['Cluj-Napoca', 'ro', 'Main city of Transylvania.'],
     ['Plovdiv', 'bg', "One of Europe's oldest continuously inhabited cities."],
     ['Tel Aviv', 'il', 'Coastal business hub; most embassies are here.'],
     ['Haifa', 'il', 'Port city on Mount Carmel.'],
@@ -500,8 +500,8 @@
     ['Lubumbashi', 'cd', 'Copper-mining city in the south-east.'],
     ['Mombasa', 'ke', 'Indian Ocean port.'],
     ['Dar es Salaam', 'tz', "Tanzania's largest city and former capital."],
-    ['Zanzibar City', 'tz', 'Stone Town, on Zanzibar island.', ['Zanzibar', 'Stone Town']],
-    ['Johannesburg', 'za', 'Largest city; built on gold.', ['Joburg']],
+    ['Zanzibar City', 'tz', 'Stone Town, on Zanzibar island.', ['Stone Town']],
+    ['Johannesburg', 'za', 'Largest city; built on gold.'],
     ['Cape Town', 'za', 'Table Mountain; seat of Parliament.'],
     ['Durban', 'za', 'Indian Ocean port.'],
     ['Bulawayo', 'zw', "Zimbabwe's second city."],
@@ -540,7 +540,7 @@
     ['Yokohama', 'jp', "Port next to Tokyo; Japan's second-largest city."],
     ['Nagoya', 'jp', 'Industrial hub; Toyota is nearby.'],
     ['Busan', 'kr', "South Korea's second city and main port.", ['Pusan']],
-    ['Ho Chi Minh City', 'vn', "Vietnam's largest city, formerly Saigon.", ['Saigon', 'HCMC']],
+    ['Ho Chi Minh City', 'vn', "Vietnam's largest city, formerly Saigon.", ['Saigon']],
     ['Da Nang', 'vn', 'Central coast city with long beaches.', ['Danang']],
     ['Chiang Mai', 'th', 'Temple city in the northern hills.'],
     ['Phuket', 'th', 'Island beach resort.'],
@@ -551,8 +551,8 @@
     ['Surabaya', 'id', "Indonesia's second city, on Java."],
     ['Bandung', 'id', 'Highland city on Java.'],
     ['Denpasar', 'id', 'Main city of Bali.', ['Bali']],
-    ['Cebu City', 'ph', 'The oldest city in the Philippines.', ['Cebu']],
-    ['Davao City', 'ph', 'Largest city on Mindanao.', ['Davao']],
+    ['Cebu City', 'ph', 'The oldest city in the Philippines.'],
+    ['Davao City', 'ph', 'Largest city on Mindanao.'],
     ['Sydney', 'au', "Australia's largest city; the Opera House. Not the capital."],
     ['Melbourne', 'au', 'Second city; capital of Victoria.'],
     ['Brisbane', 'au', 'Capital of Queensland.'],
@@ -571,11 +571,17 @@
     ba: ['BiH', 'Bosnia-Herzegovina'], gb: ['GB', 'U.K.'], us: ['U.S.', 'U.S.A.'], st: ['STP'], vc: ['SVG'], kn: ['SKN'],
     tt: ['T&T'], do: ['Dom Rep', 'Dominican Rep'], mk: ['N Macedonia'], cz: ['Czech'], ae: ['U.A.E.'],
     cd: ['D.R.C.', 'Congo DR'], la: ['Lao'], bn: ['Brunei Darussalam'], tw: ['Republic of China'], va: ['Vatican'] };
+  // The abbreviations and cut-down forms among those names. Modes that take full names only (Cities) leave them out.
+  const SHORT_NAMES = new Set(['CAR', 'DRC', 'D.R.C.', 'Congo DR', 'STP', 'Sao Tome', 'RSA', 'KSA', 'UAE', 'U.A.E.', 'Emirates', 'PRC',
+    'DPRK', 'ROK', 'Korea', 'UK', 'GB', 'U.K.', 'Britain', 'BiH', 'Bosnia', 'N Macedonia', 'Czech', 'Vatican', 'USA', 'US', 'U.S.',
+    'U.S.A.', 'America', 'Antigua', 'Dom Rep', 'Dominican Rep', 'St Kitts and Nevis', 'Saint Kitts', 'St Kitts', 'SKN', 'St Lucia',
+    'St Vincent and the Grenadines', 'Saint Vincent', 'St Vincent', 'SVG', 'Trinidad', 'T&T', 'NZ', 'PNG', 'FSM', 'Lao', 'Solomons']);
   const sub = Object.fromEntries(SUBREGIONS.map(s => [s.id, s]));
   const COUNTRIES = ROWS.map(([code, name, subregion, capital, tip, aliases]) => ({
     code, name, subregion, subregionName: sub[subregion].name, continent: sub[subregion].continent,
     capital, tip, aliases: [...new Set([...(aliases || []), ...(ABBREV[code] || [])])],
   }));
+  for (const c of COUNTRIES) c.fullAliases = c.aliases.filter(a => !SHORT_NAMES.has(a));
   const BY_CODE = Object.fromEntries(COUNTRIES.map(c => [c.code, c]));
   const GROUPS = LOOKALIKES.map(([codes, title, tip], i) => ({ id: 'g' + i, codes, title, tip }));
   // looksOf(groups)[code] = every item that shares a look-alike group with it
@@ -598,5 +604,5 @@
 
   window.FLAGDATA = { CONTINENTS, SUBREGIONS, COUNTRIES, BY_CODE, GROUPS, LOOKS: looksOf(GROUPS),
     CAP_GROUPS, CAP_LOOKS: looksOf(CAP_GROUPS.filter(g => g.codes.length <= 6)), // the big "not the biggest city" set is a drill, not a look-alike list
-    CITIES, CITY_BY_ID, CITIES_OF };
+    CITIES, CITY_BY_ID, CITIES_OF, SHORT_NAMES };
 })();

@@ -367,7 +367,7 @@
       reverse: id => `<div class="ask">Which of these cities is in</div><div class="stage-col">${flag(CITY(id).country, 90, 54, 'lg', '')}<div class="country">${esc(C(CITY(id).country).name)}</div></div>`,
       option: (id, kind) => kind === 'flag' ? esc(CITY(id).name) : `${mini(CITY(id).country)}<span>${esc(C(CITY(id).country).name)}</span>`,
       said: (id, kind) => kind === 'flag' ? CITY(id).name : C(CITY(id).country).name,
-      match: (t, id) => L.countryMatch.matches(t, CITY(id).country), find: countryMatchFind, otherChip: countryChip,
+      match: (t, id) => L.countryFullMatch.matches(t, CITY(id).country), find: t => L.countryFullMatch.find(t), otherChip: countryChip, // full names only
       result: id => `<b>${esc(CITY(id).name)}</b> is in ${esc(C(CITY(id).country).name)}`,
       reveal: id => `<div class="row" style="justify-content:center">${flag(CITY(id).country, 48, 30)}<span style="font-size:24px;font-weight:750">${esc(C(CITY(id).country).name)}</span></div><div class="faint small">${esc(CITY(id).name)} · ${esc(C(CITY(id).country).subregionName)}</div>`,
       chip: id => `${mini(CITY(id).country)}<span>${esc(CITY(id).name)}, ${esc(C(CITY(id).country).name)}</span>`,
@@ -392,8 +392,8 @@
           order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name),
           cells: id => [`<b>${esc(CITY(id).name)}</b>`, `<span class="muted small">${esc(CITY(id).note)}</span>`] },
       answers: id => [CITY(id).name, ...CITY(id).aliases],
-      all: { slot: id => `${flag(CITY(id).country, 24, 16)}<span class="nm-q">${esc(C(CITY(id).country).name)}</span>`, type: 'a city', where: id => C(CITY(id).country).name,
-        hint: 'Each blank shows the country one of the well-known cities is in.', order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name) },
+      all: { slot: id => `${flag(CITY(id).country, 24, 16)}<span class="nm-q">${esc(C(CITY(id).country).name)}</span>`, type: 'a city', where: id => C(CITY(id).country).name, strict: true,
+        hint: 'Each blank shows the country one of the well-known cities is in. Full names only (Saint Petersburg, not St Petersburg; Los Angeles, not LA).', order: (a, b) => C(CITY(a).country).name.localeCompare(C(CITY(b).country).name) || CITY(a).name.localeCompare(CITY(b).name) },
     },
     greek: {
       id: 'greek', name: 'Greek', one: 'letter', many: 'letters', items: M.GREEK.map(g => g.id), valid: M.GREEK_BY_ID, info: GK,
@@ -1376,7 +1376,7 @@
   // stopwatch starts with your first keystroke, pauses when you leave the page, and picks up again when you type.
   let allDeck = null, allSince = 0, allTick = null, allWait = null, allEnd = null, allZoom = null;
   const allIdx = {};
-  const allIndex = d => allIdx[d.id] || (allIdx[d.id] = L.answerIndex(d.items.flatMap(id => d.answers(id).map(n => [n, id]))));
+  const allIndex = d => allIdx[d.id] || (allIdx[d.id] = L.answerIndex(d.items.flatMap(id => d.answers(id).map(n => [n, id])), d.all.strict ? L.strictNorm : L.norm));
   const allCur = id => S.decks[id].all.current || (S.decks[id].all.current = { found: [], ms: 0 });
   const allMs = id => allCur(id).ms + (allSince && allDeck === id ? Date.now() - allSince : 0);
   const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
@@ -1515,7 +1515,7 @@
       if (e.key !== 'Enter' || !input.value.trim()) return;
       e.preventDefault(); e.stopPropagation();
       const g = L.guess(idx, input.value, found), near = g ? null : idx.match.find(input.value); // Enter forgives small typos
-      const ids = g ? g.ids : near ? idx.exact[L.norm(ans(near))] || [near] : null;
+      const ids = g ? g.ids : near ? idx.exact[idx.norm(ans(near))] || [near] : null;
       if (ids) take(ids);
       else { say(`"${esc(input.value.trim())}" isn't one of the ${total} ${d.many}.`, 'bad'); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.select(); }
     });
