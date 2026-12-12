@@ -5,6 +5,7 @@ global.window = globalThis;
 require("./data.js");
 require("./decks.js");
 require('./logic.js');
+require('./worldmap.js');
 const D = FLAGDATA, L = Logic, DAY = L.DAY;
 
 // Data: 197 countries, unique codes, every flag file present, every look-alike code real.
@@ -121,6 +122,30 @@ v2.decks.cities.cards['new-york'] = { box: 2, due: 1, seen: 1, right: 1, last: 1
 assert.deepEqual(Object.keys(L.migrate(v2).decks.cities.cards), ['new-york'], 'each deck keeps only its own ids');
 assert.throws(() => L.migrate({ cards: [] })); assert.throws(() => L.migrate('nope'));
 assert.deepEqual(L.migrate({}), L.fresh());
+
+// ---- world map quiz: exact names and abbreviations count at once, unless the text could still be another country ----
+{
+  const none = new Set(), g = (t, f = none) => L.mapGuess(t, f);
+  assert.deepEqual(g('France'), { code: 'fr', wait: false });
+  for (const [t, code] of [['uk', 'gb'], ['drc', 'cd'], ['USA', 'us'], ['u.s.', 'us'], ['nz', 'nz'], ['uae', 'ae'], ['Côte d’Ivoire', 'ci'], ['ivory coast', 'ci'], ['st lucia', 'lc'], ['ksa', 'sa']])
+    assert.equal(g(t)?.code ?? null, code, t);
+  assert.equal(g('franc'), null, 'no partial names');
+  assert.equal(g('austria').code, 'at'); assert.equal(g('australi'), null);
+  assert.equal(g('uk').wait, true, 'uk could still be Ukraine'); assert.equal(g('uk', new Set(['ua'])).wait, false);
+  assert.equal(g('niger').wait, true); assert.equal(g('niger', new Set(['ng'])).wait, false);
+  assert.equal(g('guinea').wait, true); assert.equal(g('dominica').wait, true); assert.equal(g('congo').wait, true);
+  assert.equal(g('us').wait, true, '"us" may still become "usa"'); assert.equal(g('usa').wait, false); assert.equal(g('saint vincent').wait, true);
+  assert.equal(g('france').wait, false); assert.equal(g('saint vincent and the grenadines').wait, false);
+  // every country can be reached by typing its name
+  for (const c of D.COUNTRIES) assert.equal(g(c.name, new Set(D.COUNTRIES.map(x => x.code).filter(x => x !== c.code))).code, c.code, c.name);
+  // every country is on the map, as a shape, a dot (too small to see), or both
+  for (const c of D.COUNTRIES) assert(WORLDMAP.countries[c.code] || WORLDMAP.dots[c.code], `${c.name} is on the map`);
+  assert.equal(Object.keys(WORLDMAP.countries).filter(k => !D.BY_CODE[k]).length, 0);
+  // map runs survive loading; junk is dropped
+  const m = L.migrate({ v: 2, map: { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }, { found: 0 }, 'x'], current: { found: ['fr', 'zz', 'de'], ms: 1234 } } }).map;
+  assert.deepEqual(m, { runs: [{ ts: 5, found: 197, total: 197, ms: 600000, done: true }], current: { found: ['fr', 'de'], ms: 1234 } });
+  assert.deepEqual(L.migrate({ v: 2, map: 'nope' }).map, { runs: [], current: null });
+}
 
 console.log('all tests passed');
 

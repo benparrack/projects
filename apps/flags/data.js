@@ -564,10 +564,16 @@
     ['Lae', 'pg', "Papua New Guinea's second city and industrial port."],
   ];
 
+  // Abbreviations people type, accepted everywhere a country is typed. Left out on purpose: ones that mean two
+  // countries (SA, DR, ROC, EG).
+  const ABBREV = { nz: ['NZ'], sa: ['KSA'], za: ['RSA'], cn: ['PRC', "People's Republic of China"], kr: ['ROK', 'Republic of Korea'],
+    ba: ['BiH', 'Bosnia-Herzegovina'], gb: ['GB', 'U.K.'], us: ['U.S.', 'U.S.A.'], st: ['STP'], vc: ['SVG'], kn: ['SKN'],
+    tt: ['T&T'], do: ['Dom Rep', 'Dominican Rep'], mk: ['N Macedonia'], cz: ['Czech'], ae: ['U.A.E.'],
+    cd: ['D.R.C.', 'Congo DR'], la: ['Lao'], bn: ['Brunei Darussalam'], tw: ['Republic of China'], va: ['Vatican'] };
   const sub = Object.fromEntries(SUBREGIONS.map(s => [s.id, s]));
   const COUNTRIES = ROWS.map(([code, name, subregion, capital, tip, aliases]) => ({
     code, name, subregion, subregionName: sub[subregion].name, continent: sub[subregion].continent,
-    capital, tip, aliases: aliases || [],
+    capital, tip, aliases: [...new Set([...(aliases || []), ...(ABBREV[code] || [])])],
   }));
   const BY_CODE = Object.fromEntries(COUNTRIES.map(c => [c.code, c]));
   const GROUPS = LOOKALIKES.map(([codes, title, tip], i) => ({ id: 'g' + i, codes, title, tip }));

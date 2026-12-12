@@ -37,6 +37,13 @@ each, and each mode keeps its own progress, lessons, notes and quiz history:
   lessons you've finished (**Learned**, also linked from Learn > Lessons; it grows with each lesson), or your weak spots; pick
   Name the flag, Find the flag, Type it, or Mixed; 10, 20, 50 or all. Wrong options are smart (look-alikes and
   neighbours first). Results show your misses with what you answered, "Retry the ones I missed", and personal bests.
+- **World map**: name all 197 countries from memory against a stopwatch. Each one turns green on the map the moment
+  it's typed right (no Enter), and fills its blank under its continent. Abbreviations count (UK, DRC, UAE, USA, NZ,
+  CAR, PNG, KSA...). When what you've typed could still become another country ("uk" for Ukraine, "niger" for Nigeria)
+  or a longer name ("us" for "usa"), it waits for a short pause instead; Enter takes it at once and forgives small
+  typos. The stopwatch starts with your first key and pauses when you leave the page; a game in progress survives a
+  reload. Give up shows the misses in red. Zoom with the buttons, Ctrl+scroll or a double-click, and drag to pan. Shared
+  by all modes; best time and recent games are kept.
 - **Browse**: by area (continent, then region), by country (A to Z table with capital and progress), or all flags.
   Search by name, capital or region; **Hide names** turns the page into a self-test. Click any flag for its detail sheet
   (tip, capital, your answer history, next review, look-alikes, notes); arrow keys step through.
@@ -66,15 +73,18 @@ Capitals accept old and alternative names too (Kiev, Washington DC, Sucre or La 
 - `node e2e-decks.mjs [screenshot-dir]` (same server): the Greek and Elements decks: a lesson, a typed quiz on one
   family, every Browse mode with Hide names, the periodic table, detail sheet, look-alike drill, and phone size.
 - `node test.js`: data (197 countries, every flag file, look-alike codes, cities), spaced repetition, typed-answer
-  matching for countries and capitals, quiz building, lessons, streaks, and upgrading old saved progress.
+  matching for countries and capitals, World map auto-submit rules and coverage, quiz building, lessons, streaks, and
+  upgrading old saved progress.
 - `python3 -m http.server 5192`, then `node e2e.mjs [screenshot-dir]`: drives Firefox through upgrading flags-only
   progress, then in each mode a lesson, quizzes with misses and a retry, reviews, drills, Browse and Progress, plus
-  export/reset/import, switching modes mid-quiz, and phone size. It imports
+  export/reset/import, switching modes mid-quiz, a full World map game (typing all 197, with a reload midway), and
+  phone size. It imports
   playwright-core from the npx cache (see the path at the top); if that cache updates, point it at a copy whose
   `browsers.json` Firefox revision is in `~/.cache/ms-playwright/`.
 
 ## Files
 
+- `worldmap.js`: the world map (Natural Earth 1:50m, public domain), generated once by `build-worldmap.mjs`.
 - `decks.js`: the Greek letters and the elements (with their table positions and families), and their look-alike sets.
 - `data.js`: countries (code, name, region, capital, tips, aliases), flag and capital look-alike sets, and cities.
 - `logic.js`: pure logic (scheduling, matching, distractors, lessons, streaks), shared by the app and `test.js`.

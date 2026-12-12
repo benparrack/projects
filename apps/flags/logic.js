@@ -97,6 +97,18 @@
   const capitalMatch = matcher(D.COUNTRIES.flatMap(c => [c.capital, ...c.capitalAliases].map(n => [n, c.code])));
   const matches = countryMatch.matches;
 
+  // World map quiz: a country counts as soon as the typing is exactly one of its names. If that text could still
+  // grow into a country not found yet ("uk" -> Ukraine, "niger" -> Nigeria) or a longer name of the same one
+  // ("us" -> "usa"), wait: the app submits after a pause, so the rest of the word never spills into the next answer.
+  const EXACT = {};
+  for (const c of D.COUNTRIES) for (const n of [c.name, ...c.aliases]) EXACT[norm(n)] = c.code;
+  const EXACT_KEYS = Object.keys(EXACT);
+  function mapGuess(input, found) {
+    const q = norm(input), code = EXACT[q];
+    if (!code) return null;
+    return { code, wait: EXACT_KEYS.some(n => n !== q && n.startsWith(q) && (EXACT[n] === code || !found.has(EXACT[n]))) };
+  }
+
   // ---- questions ----
   function shuffle(a, rnd = Math.random) {
     a = a.slice();
@@ -179,7 +191,7 @@
   // ---- saved state: validate anything loaded or imported, and upgrade v1 (flags only) to v2 (one entry per deck) ----
   const DECK_IDS = { flags: D.BY_CODE, capitals: D.BY_CODE, cities: D.CITY_BY_ID, greek: M.GREEK_BY_ID, elements: M.ELEMENT_BY_ID };
   const fresh = () => ({ v: 2, decks: Object.fromEntries(Object.keys(DECK_IDS).map(k => [k, { cards: {}, quizzes: [], lessons: {}, notes: {} }])),
-    activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} } });
+    activity: {}, settings: { theme: 'dark', goal: 30, deck: 'flags', quiz: {} }, map: { runs: [], current: null } });
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const num = x => Number.isFinite(+x) ? +x : 0;
   function cleanDeck(d, valid) {
@@ -196,6 +208,15 @@
     return { cards, quizzes, lessons: Object.fromEntries(Object.entries(d.lessons || {}).filter(([, v]) => isObj(v))),
       notes: Object.fromEntries(Object.entries(d.notes || {}).filter(([id, t]) => valid[id] && typeof t === 'string')) };
   }
+  // World map quiz: finished or given-up runs, and the one in progress (paused whenever you leave the page).
+  function cleanMap(m) {
+    if (!isObj(m)) return { runs: [], current: null };
+    const runs = (Array.isArray(m.runs) ? m.runs : []).filter(r => isObj(r) && num(r.found) > 0)
+      .map(r => ({ ts: num(r.ts), found: num(r.found), total: num(r.total) || D.COUNTRIES.length, ms: num(r.ms), done: !!r.done })).slice(-200);
+    const c = m.current;
+    const current = isObj(c) && Array.isArray(c.found) ? { found: c.found.filter(code => D.BY_CODE[code]), ms: num(c.ms) } : null;
+    return { runs, current };
+  }
   function migrate(s) {
     if (!isObj(s)) throw new Error('not a progress file');
     const f = fresh(), set = isObj(s.settings) ? s.settings : {};
@@ -208,7 +229,7 @@
     for (const k of Object.keys(settings.quiz)) if (!DECK_IDS[k] || !isObj(settings.quiz[k])) delete settings.quiz[k];
     return { v: 2, decks: Object.fromEntries(Object.entries(DECK_IDS).map(([k, valid]) => [k, cleanDeck(decks[k], valid)])),
       activity: Object.fromEntries(Object.entries(isObj(s.activity) ? s.activity : {}).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && num(v) > 0).map(([k, v]) => [k, num(v)])),
-      settings };
+      settings, map: cleanMap(s.map) };
   }
 
   // ---- days and streaks ----
@@ -225,5 +246,5 @@
 
   window.Logic = { DAY, INTERVALS, LEVELS, blank, record, level, strength, isDue, dueCodes, weakest,
     norm, lev, matcher, matches, countryMatch, capitalMatch, shuffle, distractors, cityDistractors, poolDistractors, buildQuiz,
-    lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, dayKey, streak, fresh, migrate };
+    lessonsOf, LESSONS, CITY_LESSONS, GREEK_LESSONS, ELEMENT_LESSONS, greekMatch, elementMatch, mapGuess, dayKey, streak, fresh, migrate };
 })();

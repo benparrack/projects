@@ -329,10 +329,11 @@
   // #/deck/<id> (from the Pursuits hub) switches mode, then shows Home.
   const openDeck = id => { if (DECKS[id] && id !== S.settings.deck) { S.settings.deck = id; save(); } location.replace('#/'); };
   const ROUTES = { '': home, deck: openDeck, learn, lesson: lessonView, group: groupView, review: startReview, weak: startWeak,
-    quiz: quizSetup, play: playView, results: resultsView, browse, progress, settings };
+    quiz: quizSetup, map: worldMap, play: playView, results: resultsView, browse, progress, settings };
   function route() {
     const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
     if (name !== 'play' && session && !session.done) endSession();
+    mapPause(); // leaving (or redrawing) the world map stops its stopwatch until you type again
     keyHandler = null; closeModal(); hideTip();
     document.body.classList.toggle('in-session', name === 'play');
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active',
@@ -1056,6 +1057,147 @@
         <circle class="pt" cx="${pts[i][0]}" cy="${pts[i][1]}" r="4"/>
         <rect class="hit" x="${pts[i][0] - step / 2}" y="0" width="${Math.max(step, 12)}" height="${H}" data-tip="<b>${pct(q.correct, q.total)}%</b> · ${q.correct}/${q.total}<br>${esc(q.label)}<br><span class='faint'>${kindName(d, q.kind)} · ${new Date(q.ts).toLocaleDateString()}</span>"/></g>`).join('')}
     </svg>`;
+  }
+
+  // ---------- world map: type every country you can name ----------
+  // One game at a time, saved as you go (S.map.current). The stopwatch runs only while you're on this page: it starts
+  // with your first keystroke, pauses when you leave, and picks up again when you type.
+  const WM = window.WORLDMAP;
+  const MAP_CODES = D.COUNTRIES.map(c => c.code);
+  let mapSince = 0, mapTick = null, mapWait = null, mapEnd = null, mapZoom = null;
+  const mapCur = () => S.map.current || (S.map.current = { found: [], ms: 0 });
+  const mapMs = () => mapCur().ms + (mapSince ? Date.now() - mapSince : 0);
+  const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+  function mapPause() {
+    clearInterval(mapTick); clearTimeout(mapWait);
+    if (mapSince) { mapCur().ms = mapMs(); mapSince = 0; save(); }
+  }
+  addEventListener('pagehide', mapPause);
+  const mapBest = () => S.map.runs.filter(r => r.done).sort((a, b) => a.ms - b.ms)[0];
+
+  function worldMap() {
+    const found = new Set(mapEnd ? mapEnd.found : mapCur().found), over = !!mapEnd, total = MAP_CODES.length;
+    const best = mapBest(), most = S.map.runs.reduce((a, r) => Math.max(a, r.found), 0);
+    const tip = code => `data-tip="${esc(C(code).name)}"`;
+    const cls = code => found.has(code) ? 'found' : over ? 'missed' : '';
+    const shape = code => WM.countries[code] ? `<path class="wm-c ${cls(code)}" data-c="${code}" d="${WM.countries[code]}" ${found.has(code) || over ? tip(code) : ''}/>` : '';
+    const dot = code => WM.dots[code] ? `<circle class="wm-dot ${cls(code)}" data-c="${code}" cx="${WM.dots[code][0]}" cy="${WM.dots[code][1]}" r="5" ${found.has(code) || over ? tip(code) : ''}/>` : '';
+    const byCont = cn => D.COUNTRIES.filter(c => c.continent === cn).sort((a, b) => a.name.localeCompare(b.name));
+    const slot = c => `<li class="wm-slot ${cls(c.code)}" data-c="${c.code}">${found.has(c.code) || over ? esc(c.name) : ''}</li>`;
+    const runs = S.map.runs.slice(-8).reverse();
+    const endLine = over ? (mapEnd.done
+      ? `All ${total} in <b class="num">${clock(mapEnd.ms)}</b>${mapEnd.best ? ' · new best' : best ? ` · best ${clock(best.ms)}` : ''}`
+      : `<b class="num">${found.size}</b> of ${total} in <b class="num">${clock(mapEnd.ms)}</b>. The ${total - found.size} you missed are in red.`) : '';
+    view.innerHTML = `
+      <div class="page-head"><div><h1>World map</h1><p>Type every country you can. Each one turns green as soon as it's right, no Enter needed. Abbreviations like UK, DRC or UAE count.</p></div>
+        <div class="small muted">${best ? `Best <b class="num" style="color:var(--text)">${clock(best.ms)}</b>` : most ? `Most so far <b class="num" style="color:var(--text)">${most} of ${total}</b>` : ''}</div></div>
+      <div class="wm-bar card">
+        ${over ? `<div class="wm-end grow">${endLine}</div><button class="btn primary big" data-act="wm-new">New game <span class="kbd">Enter</span></button>`
+        : `<input id="wm-in" class="input grow" placeholder="Type a country" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Country name">
+          <div class="wm-stat"><b class="num" id="wm-count">${found.size}</b><span>of ${total}</span></div>
+          <div class="wm-stat"><b class="num" id="wm-clock">${clock(mapMs())}</b><span id="wm-clock-note">${mapCur().ms ? 'paused' : 'starts as you type'}</span></div>
+          <button class="btn ghost" data-act="wm-quit" ${found.size ? '' : 'disabled'}>Give up</button>`}
+      </div>
+      <div class="wm-note small" id="wm-note" aria-live="polite"></div>
+      <div class="card wm-wrap">
+        <svg class="wm-map ${over ? 'over' : ''}" id="wm-map" viewBox="0 0 ${WM.w} ${WM.h}" role="img" aria-label="World map, countries you have named in green">
+          <path class="wm-other" d="${WM.other}"/>${MAP_CODES.map(shape).join('')}${MAP_CODES.map(dot).join('')}</svg>
+        <div class="wm-zoom"><button class="btn" data-act="wm-zoom" data-arg="in" aria-label="Zoom in">+</button><button class="btn" data-act="wm-zoom" data-arg="out" aria-label="Zoom out">&minus;</button><button class="btn" data-act="wm-zoom" data-arg="reset" aria-label="Whole world">&#8634;</button></div>
+      </div>
+      <div class="wm-conts section">${D.CONTINENTS.map(cn => { const cs = byCont(cn), n = cs.filter(c => found.has(c.code)).length;
+        return `<div class="card"><div class="card-head"><h2>${cn}</h2><span class="muted small num" data-cont="${cn}">${n} of ${cs.length}</span></div><ol class="wm-slots">${cs.map(slot).join('')}</ol></div>`; }).join('')}</div>
+      ${runs.length ? `<div class="section card"><div class="card-head"><h2>Recent games</h2></div><table class="table"><tbody>${runs.map(r => `<tr><td>${new Date(r.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+        <td class="num">${r.found} of ${r.total}</td><td class="num">${clock(r.ms)}</td><td class="small muted">${r.done ? 'All found' : 'Gave up'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+
+    const svg = $('#wm-map');
+    // Zoom and pan by moving the viewBox: buttons, Ctrl+scroll or pinch, drag, double-click. Dots and borders stay the same size.
+    const full = { x: 0, y: 0, w: WM.w, h: WM.h };
+    let vb = mapZoom || full;
+    const setVb = (v) => {
+      const w = Math.max(WM.w / 16, Math.min(WM.w, v.w)), h = w * WM.h / WM.w;
+      vb = { w, h, x: Math.max(0, Math.min(WM.w - w, v.x)), y: Math.max(0, Math.min(WM.h - h, v.y)) };
+      mapZoom = vb.w < WM.w ? vb : null;
+      svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+      svg.style.setProperty('--z', WM.w / vb.w);
+      svg.classList.toggle('zoomed', !!mapZoom);
+    };
+    const pt = e => { const r = svg.getBoundingClientRect(); return [vb.x + (e.clientX - r.left) / r.width * vb.w, vb.y + (e.clientY - r.top) / r.height * vb.h]; };
+    const zoomAt = (f, [cx, cy] = [vb.x + vb.w / 2, vb.y + vb.h / 2]) => setVb({ x: cx - (cx - vb.x) / f, y: cy - (cy - vb.y) / f, w: vb.w / f });
+    setVb(vb);
+    svg.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY / 300), pt(e)); }, { passive: false });
+    svg.addEventListener('dblclick', e => zoomAt(2, pt(e)));
+    let drag = null;
+    svg.addEventListener('pointerdown', e => { if (!mapZoom) return; drag = { x: e.clientX, y: e.clientY, vb }; svg.setPointerCapture(e.pointerId); });
+    svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect();
+      setVb({ ...drag.vb, x: drag.vb.x - (e.clientX - drag.x) / r.width * vb.w, y: drag.vb.y - (e.clientY - drag.y) / r.height * vb.h }); });
+    svg.addEventListener('pointerup', () => { drag = null; $('#wm-in')?.focus(); });
+
+    let quitArmed = 0;
+    Object.assign(actions, {
+      'wm-zoom': a => { a === 'reset' ? setVb(full) : zoomAt(a === 'in' ? 2 : 0.5); $('#wm-in')?.focus(); },
+      'wm-new': () => { mapEnd = null; S.map.current = { found: [], ms: 0 }; save(); worldMap(); },
+      'wm-quit': (_, el) => {
+        if (Date.now() - quitArmed > 3000) { quitArmed = Date.now(); el.textContent = 'Sure? Give up'; setTimeout(() => { if (el.isConnected) el.textContent = 'Give up'; }, 3000); return; }
+        mapFinish(false);
+      },
+    });
+    if (over) { keyHandler = e => { if (e.key === 'Enter') { e.preventDefault(); actions['wm-new'](); } }; return; }
+
+    const input = $('#wm-in'), note = $('#wm-note');
+    const say = (html, kind = '') => { note.innerHTML = html; note.className = `wm-note small ${kind}`; };
+    const tick = () => { $('#wm-clock').textContent = clock(mapMs()); };
+    const startClock = () => {
+      if (mapSince) return;
+      mapSince = Date.now(); $('#wm-clock-note').textContent = 'running';
+      clearInterval(mapTick); mapTick = setInterval(() => { if (!$('#wm-clock')) return clearInterval(mapTick); tick(); }, 250);
+    };
+    const take = code => {
+      clearTimeout(mapWait);
+      const c = C(code); input.value = ''; input.classList.remove('pending');
+      if (found.has(code)) return say(`You already have ${esc(c.name)}.`, 'muted');
+      found.add(code); mapCur().found.push(code);
+      const k = L.dayKey(Date.now()); S.activity[k] = (S.activity[k] || 0) + 1;
+      save();
+      svg.querySelectorAll(`[data-c="${code}"]`).forEach(el => { el.classList.add('found', 'just'); el.setAttribute('data-tip', esc(c.name)); setTimeout(() => el.classList.remove('just'), 1400); });
+      const li = $(`.wm-slot[data-c="${code}"]`); li.classList.add('found', 'just'); li.textContent = c.name;
+      const cs = D.COUNTRIES.filter(x => x.continent === c.continent);
+      $(`[data-cont="${c.continent}"]`).textContent = `${cs.filter(x => found.has(x.code)).length} of ${cs.length}`;
+      $('#wm-count').textContent = found.size;
+      $('[data-act="wm-quit"]').disabled = false;
+      say(`<b>${esc(c.name)}</b> · ${esc(c.continent)}`, 'good');
+      if (found.size === total) mapFinish(true);
+    };
+    input.addEventListener('input', () => {
+      clearTimeout(mapWait);
+      if (input.value.trim()) startClock();
+      const g = L.mapGuess(input.value, found);
+      input.classList.toggle('pending', !!(g && g.wait));
+      if (!g) return;
+      if (g.wait) mapWait = setTimeout(() => take(g.code), 700); // "uk" might still become "ukraine"
+      else take(g.code);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { input.value = ''; clearTimeout(mapWait); return; }
+      if (e.key !== 'Enter' || !input.value.trim()) return;
+      e.preventDefault();
+      const g = L.mapGuess(input.value, found), code = g ? g.code : L.countryMatch.find(input.value); // Enter forgives small typos
+      if (code) take(code);
+      else { say(`"${esc(input.value.trim())}" isn't one of the ${total} countries.`, 'bad'); input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.select(); }
+    });
+    // Typing anywhere on the page goes into the box (after clicking the map or a zoom button, say).
+    keyHandler = e => { if (e.target !== input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) input.focus(); };
+    input.focus();
+  }
+  function mapFinish(done) {
+    mapPause();
+    const cur = mapCur(), best = mapBest();
+    S.map.runs.push({ ts: Date.now(), found: cur.found.length, total: MAP_CODES.length, ms: cur.ms, done });
+    if (S.map.runs.length > 200) S.map.runs = S.map.runs.slice(-200);
+    mapEnd = { found: cur.found.slice(), ms: cur.ms, done, best: done && (!best || cur.ms < best.ms) }; mapZoom = null;
+    S.map.current = null; save();
+    worldMap();
+    if (done) toast(mapEnd.best ? 'Every country, and a new best time' : 'Every country named');
   }
 
   // ---------- settings ----------

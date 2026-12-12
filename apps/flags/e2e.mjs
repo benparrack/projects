@@ -242,6 +242,37 @@ assert.equal((await st()).settings.deck, 'flags');
 assert.equal(JSON.stringify(fl(await st())), flagsBefore, 'flags still untouched after capitals and cities');
 
 
+// ---- world map: type every country, no Enter, with a reload in the middle ----
+{
+  await p.goto(url + '#/map'); await p.waitForSelector('#wm-in');
+  const names = await p.evaluate(() => FLAGDATA.COUNTRIES.map(c => [c.code, c.name]));
+  const found = async () => (await st()).map.current?.found || [];
+  // auto-submit, abbreviations, and "uk" waiting in case it becomes Ukraine
+  await p.type('#wm-in', 'drc'); await p.type('#wm-in', 'uk');
+  assert.deepEqual(await found(), ['cd']);
+  await p.waitForTimeout(900); assert.deepEqual(await found(), ['cd', 'gb']);
+  await p.type('#wm-in', 'ukraine'); assert.deepEqual(await found(), ['cd', 'gb', 'ua']);
+  await p.waitForTimeout(1100);
+  assert.notEqual(await p.locator('#wm-clock').innerText(), '0:00', 'the stopwatch runs once you type');
+  await shot('30-world-map', true);
+  // progress is saved: reload, and the clock is paused until you type again
+  await p.reload(); await p.waitForSelector('#wm-in');
+  assert.equal(await p.locator('#wm-count').innerText(), '3'); assert.equal(await p.locator('#wm-clock-note').innerText(), 'paused');
+  assert.equal(await p.locator('.wm-c.found').count(), 3);
+  for (const [code, name] of names) {
+    if ((await found()).includes(code)) continue;
+    await p.type('#wm-in', name);
+    if (await p.locator('#wm-in').count() && await p.inputValue('#wm-in')) await p.press('#wm-in', 'Enter'); // names that could still grow wait for a pause; Enter takes them now
+  }
+  await p.waitForSelector('[data-act="wm-new"]');
+  const m = (await st()).map;
+  assert.equal(m.current, null); assert.equal(m.runs.length, 1); assert(m.runs[0].done && m.runs[0].found === 197 && m.runs[0].ms > 0);
+  assert.equal(await p.locator('.wm-slot.found').count(), 197); assert.equal(await p.locator('.wm-c.missed, .wm-dot.missed').count(), 0);
+  assert.match(await p.locator('.wm-end').innerText(), /All 197 in/);
+  await shot('31-world-map-done');
+  await p.keyboard.press('Enter'); await p.waitForSelector('#wm-in'); assert.equal(await p.locator('#wm-count').innerText(), '0');
+}
+
 // ---- phone size ----
 await p.setViewportSize({ width: 390, height: 844 });
 await p.goto(url + '#/settings'); await p.click('[data-act="theme"][data-arg="dark"]');
@@ -258,6 +289,8 @@ await deckBtn('flags', '#deckbar');
 await p.goto(url + '#/quiz'); await p.click('[data-act="q-kind"][data-arg="flag"]'); await p.click('[data-act="quick"][data-arg="10"]'); await p.waitForSelector('.flags-grid');
 await shot('22-phone-quiz'); await answerOne(true); await shot('22b-phone-quiz-wrong');
 await p.goto(url + '#/browse/area'); await p.waitForTimeout(200); await shot('23-phone-browse');
+await p.goto(url + '#/map'); await p.type('#wm-in', 'peru'); await p.waitForTimeout(150); await shot('27-phone-world-map');
+assert.equal(await p.locator('.wm-c.found').count(), 1);
 
 assert.deepEqual(errs, []);
 console.log('e2e passed');
