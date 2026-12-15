@@ -23,6 +23,7 @@ This directory is mainly just me playing around with Claude Code and testing its
 | [notify_when](apps/notify_when) | Watch any page or API, get a phone push when a condition is true |
 | [rise](apps/rise) | Wake-up system for morning classes (iPhone alarms from my schedule) |
 | [skills](apps/skills) | Catalog of 64 skills, each with a four-stage guide and milestones to tick (was Skill Wheel) |
+| [tempo](apps/tempo) | Chess trainer: 10k rated puzzles, White and Black repertoire on spaced repetition, endgames and structures vs Stockfish, game import and review, progress |
 | [tally](https://github.com/benparrack/tally) | Calorie and weight tracker with accounts and real-time sync. Own repo (private), cloned at `apps/tally/` |
 
 ## games/

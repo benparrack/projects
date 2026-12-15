@@ -16,7 +16,7 @@ APPS_DIR = Path(os.environ.get('PURSUITS_APPS', Path.home() / '.local/share/appl
 LAUNCHERS = {
     'atlas': 'flags.desktop', 'crux': 'crux.desktop', 'backpack': 'backpack.desktop', 'daily': 'daily-learning.desktop',
     'limber': 'limber.desktop', 'internship': 'internship-bot.desktop', 'waveform': 'waveform14.desktop',
-    'gameterminal': 'game-terminal.desktop', 'skills': 'skills.desktop',
+    'gameterminal': 'game-terminal.desktop', 'skills': 'skills.desktop', 'tempo': 'tempo.desktop',
 }
 SAFE_PATH = re.compile(r'^#/[\w/-]{0,80}$')
 

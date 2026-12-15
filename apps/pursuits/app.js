@@ -7,7 +7,7 @@
   const view = $('#view');
   const actions = {};
   const TOOLS = { atlas: 'Atlas', crux: 'Crux', backpack: 'Backpack', daily: 'Daily Learning', limber: 'Limber', internship: 'Internship Bot',
-    waveform: 'Waveform', gameterminal: 'Game Terminal', skills: 'Skills' };
+    waveform: 'Waveform', gameterminal: 'Game Terminal', skills: 'Skills', tempo: 'Tempo' };
   const KIND_NAMES = { move: 'Movement', study: 'Study', make: 'Making', admin: 'Errand' };
   const today = () => L.dayKey();
 

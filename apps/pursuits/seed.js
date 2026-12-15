@@ -45,7 +45,8 @@
     g('systems', 'mind', 'study', 0, 'Learn systems administration', 'Work through the first stage of the Linux command line guide', {
       status: 'later', skill: 'linux-command-line',
       steps: [step('Comfortable in the shell'), step('Set up a small server from scratch'), step('Decide which skills stay useful and go deep on them')] }),
-    g('chess', 'mind', 'study', 1, 'Get good at chess', 'Ten Lichess puzzles, then one 15+10 game and review it', {
+    g('chess', 'mind', 'study', 1, 'Get good at chess', "Tempo: today's plan (puzzles, a line, an endgame, a game and its review)", {
+      tool: { app: 'tempo', path: '#/' },
       skill: 'speed-chess',
       steps: [step('Set a rating baseline'), step('Puzzles every day for two weeks'), step('Review every loss for a month'), step('Gain 200 rating points')] }),
     g('geography', 'mind', 'study', 1, 'Countries, flags and capitals', 'Atlas: the next Flags lesson', {
